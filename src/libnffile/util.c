@@ -39,6 +39,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -62,6 +63,18 @@ static unsigned verbose = 1;
 static int check_number(char *s, size_t len);
 
 static int use_syslog = 0;
+
+/*
+ * Per-process budget for LogError, LogInfo and LogVerbose. Collectors enable
+ * it at startup. Zero leaves logging unlimited.
+ * Summaries are outside the budget and are emitted on the first eligible log
+ * call in a new window and at EndLog() if any messages are pending.
+ */
+static unsigned logRateLimit = 0;
+static pthread_mutex_t logRateMutex = PTHREAD_MUTEX_INITIALIZER;
+static time_t logRateWindow = 0;
+static unsigned logRateCount = 0;
+static uint64_t logRateSuppressed = 0;
 
 #ifdef sun
 struct _code {
@@ -215,7 +228,65 @@ int ParseVerbose(int verbose, const char *arg) {
     return verbose;
 }  // End of ParseVerbose
 
+// write a log string - not rate limited
+static void LogWrite(int priority, const char *string) {
+    if (use_syslog) {
+        syslog(priority, "%s", string);
+        dbg_printf("%s\n", string);
+    } else {
+        fprintf(stderr, "%s\n", string);
+    }
+}  // End of LogWrite
+
+static void LogSuppressed(uint64_t suppressed) {
+    char string[128];
+    snprintf(string, sizeof(string), "Log rate limit of %u messages/s exceeded - %llu messages suppressed", logRateLimit,
+             (unsigned long long)suppressed);
+    LogWrite(LOG_WARNING, string);
+}  // End of LogSuppressed
+
+// check the log rate limit - returns 1, if the message may be logged
+static inline int LogAllowed(void) {
+    if (logRateLimit == 0) return 1;  // unlimited
+
+    int savedErrno = errno;
+    uint64_t suppressed = 0;
+    pthread_mutex_lock(&logRateMutex);
+    struct timespec now;
+    // Sample under the lock so all callers observe windows in the same order.
+    // If the clock read fails, keep the current budget.
+    if (clock_gettime(CLOCK_MONOTONIC, &now) == 0 && now.tv_sec > logRateWindow) {
+        logRateWindow = now.tv_sec;
+        logRateCount = 0;
+        suppressed = logRateSuppressed;
+        logRateSuppressed = 0;
+    }
+    int allowed = logRateCount < logRateLimit;
+    if (allowed)
+        logRateCount++;
+    else
+        logRateSuppressed++;
+    pthread_mutex_unlock(&logRateMutex);
+
+    if (suppressed) LogSuppressed(suppressed);
+    errno = savedErrno;
+    return allowed;
+}  // End of LogAllowed
+
+// Configure once at startup before starting logging threads. Zero is unlimited.
+void LogRateLimit(unsigned messagesPerSecond) {
+    pthread_mutex_lock(&logRateMutex);
+    logRateLimit = messagesPerSecond;
+    pthread_mutex_unlock(&logRateMutex);
+}  // End of LogRateLimit
+
 void EndLog(void) {
+    pthread_mutex_lock(&logRateMutex);
+    uint64_t suppressed = logRateSuppressed;
+    logRateSuppressed = 0;
+    pthread_mutex_unlock(&logRateMutex);
+    if (suppressed) LogSuppressed(suppressed);
+
     if (use_syslog) closelog();
 }  // End of CloseLog
 
@@ -280,6 +351,8 @@ void LogError(char *format, ...) {
     va_list var_args;
     char string[512];
 
+    if (!LogAllowed()) return;
+
     if (use_syslog) {
         va_start(var_args, format);
         vsnprintf(string, 511, format, var_args);
@@ -299,6 +372,8 @@ void LogInfo(char *format, ...) {
     va_list var_args;
     char string[512];
 
+    if ((use_syslog || verbose) && !LogAllowed()) return;
+
     if (use_syslog) {
         va_start(var_args, format);
         vsnprintf(string, 511, format, var_args);
@@ -317,7 +392,7 @@ void LogInfo(char *format, ...) {
 void LogVerbose(char *format, ...) {
     va_list var_args;
     char string[512];
-    if (verbose > 1) {
+    if (verbose > 1 && LogAllowed()) {
         if (use_syslog) {
             va_start(var_args, format);
             vsnprintf(string, 511, format, var_args);

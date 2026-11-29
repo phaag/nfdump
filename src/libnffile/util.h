@@ -107,6 +107,8 @@ static inline void NetMaskV6(uint64_t mask[2], uint32_t bits) {
 #define SYSLOG_FACILITY "daemon"
 #define NOSYSLOG 0
 #define MAXVERBOSE 4
+// max log messages per second of the collectors - see LogRateLimit()
+#define LOG_RATE_LIMIT 100
 
 typedef struct stringlist_s {
     char **list;
@@ -138,6 +140,9 @@ int ParseVerbose(int verbose, const char *arg);
 void EndLog(void);
 
 int InitLog(unsigned want_syslog, const char *name, char *facility, int verbose_log);
+
+// Configure at startup. Suppression summaries are outside this per-process budget.
+void LogRateLimit(unsigned messagesPerSecond);
 
 void LogError(char *format, ...);
 
