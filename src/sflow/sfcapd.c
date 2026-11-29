@@ -820,6 +820,8 @@ int main(int argc, char **argv) {
     if (!InitLog(do_daemonize, argv[0], SYSLOG_FACILITY, verbose)) {
         exit(EXIT_FAILURE);
     }
+    // a remote sender may trigger log messages - limit the log rate
+    LogRateLimit(LOG_RATE_LIMIT);
 
     if (argc == 1) {
         usage(argv[0]);
