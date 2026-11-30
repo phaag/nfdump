@@ -66,17 +66,17 @@ typedef char *(*string_function_t)(char *, recordHandle_t *);
 
 #include "itoa.c"
 
-// substitut ',' by ';' to keep csv clean
-#define AddString(s)                         \
-    do {                                     \
-        size_t len = strlen((s));            \
-        const char *str = (s);               \
-        for (int i = 0; i < (int)len; i++) { \
-            if (str[i] == ',')               \
-                *streamPtr++ = ';';          \
-            else                             \
-                *streamPtr++ = str[i];       \
-        }                                    \
+// keep csv clean: map ',' to ';', '"' to '\'' and control chars to '.' - see csv_prolog()
+// strings may come from remote sources - truncate at STRINGLIMIT, so a record always fits.
+#define AddString(s)                                                     \
+    do {                                                                 \
+        const char *str = (s);                                           \
+        size_t len = strlen(str);                                        \
+        ptrdiff_t avail = (streamBuff + STRINGLIMIT) - streamPtr;        \
+        if ((ptrdiff_t)len > avail) len = avail > 0 ? (size_t)avail : 0; \
+        for (size_t i = 0; i < len; i++) {                               \
+            *streamPtr++ = csvMap[(uint8_t)str[i]];                      \
+        }                                                                \
     } while (0)
 
 #define AddChar(c) *streamPtr++ = (c);
@@ -91,11 +91,16 @@ typedef char *(*string_function_t)(char *, recordHandle_t *);
         streamPtr = itoa_u32((uint32_t)(u32), streamPtr); \
     } while (0)
 
-#define STREAMBUFFSIZE 4096
+// the reserve above STRINGLIMIT holds all fixed size fields of a record
+#define STREAMBUFFSIZE 16384
+#define STRINGLIMIT (STREAMBUFFSIZE - 4096)
 #define STREAMLEN(ptr)                                \
     ((ptrdiff_t)STREAMBUFFSIZE - (ptr - streamBuff)); \
     assert((ptr - streamBuff) < STREAMBUFFSIZE)
 static char *streamBuff = NULL;
+
+// character map for AddString()
+static char csvMap[256];
 
 static struct token_list_s {
     string_function_t string_function;  // function printing result to stream
@@ -722,6 +727,12 @@ void csv_prolog(outputParams_t *outputParam) {
         exit(EXIT_FAILURE);
     }
     streamBuff[0] = '\0';
+
+    for (int i = 0; i < 256; i++) {
+        csvMap[i] = (i < 0x20 || i == 0x7f) ? '.' : (char)i;
+    }
+    csvMap[','] = ';';
+    csvMap['"'] = '\'';
 
     // header
     printf("%s\n", header_string);
@@ -2478,7 +2489,12 @@ static char *String_xlateDstPort(char *streamPtr, recordHandle_t *recordHandle) 
 static char *String_userName(char *streamPtr, recordHandle_t *recordHandle) {
     EXnselUser_t *nselUser = (EXnselUser_t *)recordHandle->extensionList[EXnselUserID];
 
-    AddString(nselUser ? nselUser->username : "<empty>");
+    if (nselUser) {
+        char name[sizeof(nselUser->username) + 1];
+        AddString(FixedString(name, nselUser->username, sizeof(nselUser->username)));
+    } else {
+        AddString("<empty>");
+    }
 
     return streamPtr;
 }  // End of String_userName

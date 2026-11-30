@@ -695,7 +695,10 @@ static void stringsEXnselAcl(FILE *stream, uint8_t *extensionRecord) {
 
 static void stringsEXnselUserID(FILE *stream, uint8_t *extensionRecord) {
     EXnselUser_t *nselUser = (EXnselUser_t *)extensionRecord;
-    fprintf(stream, "  username     =        %s\n", nselUser->username);
+    char name[sizeof(nselUser->username) + 1];
+    fprintf(stream, "  username     =        ");
+    PrintSafeString(stream, FixedString(name, nselUser->username, sizeof(nselUser->username)));
+    fputc('\n', stream);
 
 }  // End of stringsEXnselUserID
 
@@ -828,7 +831,11 @@ static void inoutPayload(FILE *stream, recordHandle_t *recordHandle, payloadHand
                 break;
         }
 
-        if (ssl->sniName[0]) fprintf(stream, "    sni name   =  %s\n", ssl->sniName);
+        if (ssl->sniName[0]) {
+            fprintf(stream, "    sni name   =  ");
+            PrintSafeString(stream, ssl->sniName);
+            fputc('\n', stream);
+        }
 
         char *ja3 = payloadHandle->ja3;
         if (ja3 == NULL) {
@@ -911,7 +918,9 @@ static void stringsEXnokiaNatString(FILE *stream, uint8_t *extensionRecord) {
     char natString[EXnokiaNatStringSize + 1];
     memcpy(natString, extensionRecord, EXnokiaNatStringSize);
     natString[EXnokiaNatStringSize] = '\0';
-    fprintf(stream, "  nat String   = %-19s\n", natString);
+    fprintf(stream, "  nat String   = ");
+    PrintSafeString(stream, natString);
+    fputc('\n', stream);
 }  // End of stringsEXnokiaNatString
 
 void raw_prolog(outputParams_t *outputParam) {

@@ -218,7 +218,8 @@ static const struct v9TranslationMap_s {
     AppendElement(NF_F_FW_EXT_EVENT, SIZEfwXevent, MOVE_NUMBER, EXnselCommonID, OFFfwXevent, "fw ext event ID"),
     AppendElement(NF_F_INGRESS_ACL_ID, SIZEingressAcl, MOVE_BYTES, EXnselAclID, OFFingressAcl, "ingress ACL ID"),
     AppendElement(NF_F_EGRESS_ACL_ID, SIZEegressAcl, MOVE_BYTES, EXnselAclID, OFFegressAcl, "egress ACL ID"),
-    AppendElement(NF_F_USERNAME, SIZEusername, MOVE_NUMBER, EXnselUserID, OFFusername, "AAA username"),
+    // string - copy at most SIZEusername - 1 bytes, so username is always '\0' terminated
+    AppendElement(NF_F_USERNAME, SIZEusername - 1, MOVE_BYTES, EXnselUserID, OFFusername, "AAA username"),
 
     // last element in v9 translation map
     AppendElement(0, 0, NOP, 0, 0, NULL),

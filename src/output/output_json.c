@@ -61,7 +61,9 @@ static uint32_t recordCount = 0;
 
 #include "itoa.c"
 
-#define STREAMBUFFSIZE 4096
+// the reserve above STRINGLIMIT holds all fixed size elements of a record
+#define STREAMBUFFSIZE 16384
+#define STRINGLIMIT (STREAMBUFFSIZE - 4096)
 #define STREAMLEN(ptr)                                \
     ((ptrdiff_t)STREAMBUFFSIZE - (ptr - streamBuff)); \
     assert((ptr - streamBuff) < STREAMBUFFSIZE)
@@ -97,6 +99,30 @@ static char *streamBuff = NULL;
             streamPtr += 2;                                             \
             *streamPtr++ = '\n';                                        \
         }                                                                \
+    } while (0)
+
+// untrusted strings - from exporter or payload data - are JSON escaped and truncated at STRINGLIMIT,
+// so the fixed size elements of a record always fit.
+#define AddElementStringEsc(e, s)                                                 \
+    do {                                                                          \
+        const char *_ael_e = (e);                                                 \
+        size_t _ael_elen = strlen(_ael_e);                                        \
+        ptrdiff_t _ael_avail = STREAMLEN(streamPtr);                              \
+        if (_ael_avail >= (ptrdiff_t)(_ael_elen + 11)) {                          \
+            *streamPtr++ = ' ';                                                   \
+            *streamPtr++ = ' ';                                                   \
+            *streamPtr++ = '"';                                                   \
+            memcpy(streamPtr, _ael_e, _ael_elen);                                 \
+            streamPtr += _ael_elen;                                               \
+            const char *sep = "\" : \"";                                          \
+            memcpy(streamPtr, sep, 5);                                            \
+            streamPtr += 5;                                                       \
+            streamPtr = JSONEscape(streamPtr, streamBuff + STRINGLIMIT, (s));     \
+            const char *eoe = "\",";                                              \
+            memcpy(streamPtr, eoe, 2);                                            \
+            streamPtr += 2;                                                       \
+            *streamPtr++ = '\n';                                                  \
+        }                                                                         \
     } while (0)
 
 // 29 = 2 leading spaces + quote + "\" : " + up to 20 digits (UINT64_MAX) + ",\n"
@@ -531,7 +557,7 @@ static char *string_payload(char *streamPtr, payloadHandle_t *payloadHandle, con
         if (ssl->sniName[0]) {
             char token[64];
             snprintf(token, 64, "%s_sni", prefix);
-            AddElementString(token, ssl->sniName);
+            AddElementStringEsc(token, ssl->sniName);
         }
     }
 
@@ -770,8 +796,9 @@ static char *stringEXnselAcl(char *streamPtr, uint8_t *extensionRecord) {
 static char *stringEXnselUserID(char *streamPtr, uint8_t *extensionRecord) {
     EXnselUser_t *nselUser = (EXnselUser_t *)extensionRecord;
 
-    char *name = nselUser->username[0] ? nselUser->username : "<empty>";
-    AddElementString("user_name", name);
+    char name[sizeof(nselUser->username) + 1];
+    FixedString(name, nselUser->username, sizeof(nselUser->username));
+    AddElementStringEsc("user_name", name[0] ? name : "<empty>");
 
     return streamPtr;
 }  // End of stringEXnselUserID
@@ -842,7 +869,7 @@ static char *stringEXnokiaNatString(char *streamPtr, uint8_t *extensionRecord) {
     memcpy(natString, extensionRecord, EXnokiaNatStringSize);
     natString[EXnokiaNatStringSize] = '\0';
 
-    AddElementString("natString", natString);
+    AddElementStringEsc("natString", natString);
 
     return streamPtr;
 }  // End of String_natString
