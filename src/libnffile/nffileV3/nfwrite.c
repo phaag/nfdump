@@ -101,14 +101,21 @@ static int nfwrite(nffileV3_t *nffile, dataBlockV3_t *block_header) {
             wptr = block_header;
             wptr->discSize = wptr->rawSize;
             break;
-        case LZO_COMPRESSED:
-            buff = NewDataBlock(blockSize);
-            if (Compress_Block_LZO(block_header, buff, nffile->fileHeader->blockSize) < 0) {
+        case LZO_COMPRESSED: {
+            // LZO has no output bound - allocate the worst case, the result must fit into blockSize
+            uint32_t lzoCapacity = sizeof(dataBlockV3_t) + LZO_COMPRESS_BOUND(blockSize);
+            buff = NewDataBlock(lzoCapacity);
+            if (Compress_Block_LZO(block_header, buff, lzoCapacity) < 0) {
+                FreeDataBlock(buff);
+                return 0;
+            }
+            if (buff->discSize > blockSize) {
+                LogError("nfwrite(): LZO compressed size %u exceeds block size %u", buff->discSize, blockSize);
                 FreeDataBlock(buff);
                 return 0;
             }
             wptr = buff;
-            break;
+        } break;
         case LZ4_COMPRESSED:
             buff = NewDataBlock(blockSize);
             if (Compress_Block_LZ4(block_header, buff, nffile->fileHeader->blockSize, level) < 0) {

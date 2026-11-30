@@ -109,7 +109,7 @@ int Uncompress_BlockV2_LZO(dataBlockV2_t *in_block, dataBlockV2_t *out_block, si
     in = (unsigned char __LZO_MMODEL *)((void *)in_block + sizeof(dataBlockV2_t));
     out = (unsigned char __LZO_MMODEL *)((void *)out_block + sizeof(dataBlockV2_t));
     in_len = in_block->size;
-    out_len = block_size;
+    out_len = block_size - sizeof(dataBlockV2_t);
 
     if (in_len == 0) {
         LogError("Uncompress_BlockV2_LZO() header length error in %s line %d", __FILE__, __LINE__);
@@ -134,7 +134,7 @@ int Uncompress_BlockV2_LZ4(dataBlockV2_t *in_block, dataBlockV2_t *out_block, si
     char *out = (char *)((void *)out_block + sizeof(dataBlockV2_t));
     int in_len = in_block->size;
 
-    int out_len = LZ4_decompress_safe(in, out, in_len, block_size);
+    int out_len = LZ4_decompress_safe(in, out, in_len, block_size - sizeof(dataBlockV2_t));
     if (out_len == 0) {
         LogError("LZ4_decompress_safe() error compression aborted in %s line %d: LZ4 : buffer too small", __FILE__, __LINE__);
         return -1;
@@ -161,13 +161,16 @@ int Uncompress_BlockV2_BZ2(dataBlockV2_t *in_block, dataBlockV2_t *out_block, si
     bs.next_in = (char *)((void *)in_block + sizeof(dataBlockV2_t));
     bs.next_out = (char *)((void *)out_block + sizeof(dataBlockV2_t));
     bs.avail_in = in_block->size;
-    bs.avail_out = block_size;
+    bs.avail_out = block_size - sizeof(dataBlockV2_t);
 
     for (;;) {
+        unsigned int avail = bs.avail_in + bs.avail_out;
         int r = BZ2_bzDecompress(&bs);
-        if (r == BZ_OK) {
+        // BZ_OK without progress: truncated stream or output buffer full
+        if (r == BZ_OK && (bs.avail_in + bs.avail_out) < avail) {
             continue;
         } else if (r != BZ_STREAM_END) {
+            LogError("Uncompress_BlockV2_BZ2() error decompression failed in %s line %d: BZ2 : %d", __FILE__, __LINE__, r);
             BZ2_bzDecompressEnd(&bs);
             return -1;
         } else {
@@ -194,9 +197,9 @@ int Uncompress_BlockV2_ZSTD(dataBlockV2_t *in_block, dataBlockV2_t *out_block, s
     char *out = (char *)((void *)out_block + sizeof(dataBlockV2_t));
     int in_len = in_block->size;
 
-    size_t out_len = ZSTD_decompress(out, block_size, in, in_len);
+    size_t out_len = ZSTD_decompress(out, block_size - sizeof(dataBlockV2_t), in, in_len);
     if (ZSTD_isError(out_len)) {
-        LogError("LZ4_decompress_safe() error compression aborted in %s line %d: LZ4 : buffer too small", __FILE__, __LINE__);
+        LogError("ZSTD_decompress() error decompression failed in %s line %d: ZSTD : %s", __FILE__, __LINE__, ZSTD_getErrorName(out_len));
         return -1;
     }
 

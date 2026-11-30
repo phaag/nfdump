@@ -39,6 +39,9 @@ int InitCompression(void);
 
 int ParseCompression(char *arg, uint32_t *compressType, uint32_t *compressLevel);
 
+// worst case output size of lzo1x_1_compress() - LZO has no output bound
+#define LZO_COMPRESS_BOUND(size) ((size) + (size) / 16 + 64 + 3)
+
 int Compress_Block_LZO(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size_t block_size);
 
 int Uncompress_Block_LZO(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size_t block_size);

@@ -119,6 +119,12 @@ int Compress_Block_LZO(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size_t
     lzo_uint out_len = 0;
     size_t payload_capacity = out_capacity - sizeof(dataBlockV3_t);
 
+    // lzo1x_1_compress has no output capacity parameter - check the worst case before
+    if (LZO_COMPRESS_BOUND(in_len) > payload_capacity) {
+        LogError("Compress_Block_LZO(): block size %lu exceeds buffer %zu", (unsigned long)in_len, payload_capacity);
+        return -1;
+    }
+
     lzo_align_t *wrkmem = (lzo_align_t *)malloc(LZO1X_1_MEM_COMPRESS);
     if (wrkmem == NULL) {
         LogError("Compress_Block_LZO() error malloc failed in %s line %d", __FILE__, __LINE__);
@@ -129,12 +135,6 @@ int Compress_Block_LZO(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size_t
 
     if (r != LZO_E_OK) {
         LogError("Compress_Block_LZO(): compression failed: %d", r);
-        return -1;
-    }
-
-    // lzo1x_1_compress has no output capacity parameter — check bounds after
-    if (out_len > payload_capacity) {
-        LogError("Compress_Block_LZO(): compressed size %lu exceeds buffer %zu", (unsigned long)out_len, payload_capacity);
         return -1;
     }
 
@@ -230,6 +230,7 @@ int Compress_Block_BZ2(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size_t
         if (r == BZ_FINISH_OK) continue;
         if (r != BZ_STREAM_END) {
             LogError("Compress_Block_BZ2(): failed: %d", r);
+            BZ2_bzCompressEnd(&bs);
             return -1;
         }
         break;
@@ -257,9 +258,12 @@ int Uncompress_Block_BZ2(dataBlockV3_t *in_block, dataBlockV3_t *out_block, size
     bs.avail_out = out_capacity - sizeof(dataBlockV3_t);
 
     for (;;) {
+        unsigned int avail = bs.avail_in + bs.avail_out;
         int r = BZ2_bzDecompress(&bs);
-        if (r == BZ_OK) continue;
+        // BZ_OK without progress: truncated stream or output buffer full
+        if (r == BZ_OK && (bs.avail_in + bs.avail_out) < avail) continue;
         if (r != BZ_STREAM_END) {
+            LogError("Uncompress_Block_BZ2(): failed: %d", r);
             BZ2_bzDecompressEnd(&bs);
             return -1;
         }

@@ -959,7 +959,7 @@ static flowBlockV3_t *convertV2V3(convertCtx_t *ctx, dataBlockV2_t *blockV2, uin
 
 // Read and decompress a single V2 data block from fd.
 // Returns a malloc'd dataBlockV2_t, or NULL on error/EOF.
-static dataBlockV2_t *ReadBlockV2(int fd, uint8_t compression, uint32_t blockSize) {
+static dataBlockV2_t *ReadBlockV2(int fd, uint8_t compression) {
     dataBlockV2_t header;
     ssize_t ret = read(fd, &header, sizeof(dataBlockV2_t));
     if (ret <= 0) return NULL;
@@ -1005,16 +1005,16 @@ static dataBlockV2_t *ReadBlockV2(int fd, uint8_t compression, uint32_t blockSiz
     int failed = 0;
     switch (comp) {
         case LZO_COMPRESSED_V2:
-            if (Uncompress_BlockV2_LZO(block, out, blockSize) < 0) failed = 1;
+            if (Uncompress_BlockV2_LZO(block, out, BUFFSIZE) < 0) failed = 1;
             break;
         case LZ4_COMPRESSED_V2:
-            if (Uncompress_BlockV2_LZ4(block, out, blockSize) < 0) failed = 1;
+            if (Uncompress_BlockV2_LZ4(block, out, BUFFSIZE) < 0) failed = 1;
             break;
         case BZ2_COMPRESSED_V2:
-            if (Uncompress_BlockV2_BZ2(block, out, blockSize) < 0) failed = 1;
+            if (Uncompress_BlockV2_BZ2(block, out, BUFFSIZE) < 0) failed = 1;
             break;
         case ZSTD_COMPRESSED_V2:
-            if (Uncompress_BlockV2_ZSTD(block, out, blockSize) < 0) failed = 1;
+            if (Uncompress_BlockV2_ZSTD(block, out, BUFFSIZE) < 0) failed = 1;
             break;
         default:
             LogError("ReadBlockV2: unknown compression %d", comp);
@@ -1041,10 +1041,8 @@ static int ReadAppendixV2(int fd, fileHeaderV2_t *hdr, stat_record_t *stat_recor
         return 0;
     }
 
-    uint32_t blockSize = hdr->BlockSize ? hdr->BlockSize : WRITE_BUFFSIZE;
-
     for (int i = 0; i < hdr->appendixBlocks; i++) {
-        dataBlockV2_t *block = ReadBlockV2(fd, hdr->compression, blockSize);
+        dataBlockV2_t *block = ReadBlockV2(fd, hdr->compression);
         if (!block) {
             LogError("ReadAppendixV2: failed to read appendix block %d", i);
             lseek(fd, curPos, SEEK_SET);
@@ -1102,7 +1100,7 @@ static void *nfreaderV2(void *arg) {
 
     dbg(unsigned blockCount = 0);
     for (uint32_t i = 0; i < ctx->numBlocks && !atomic_load_explicit(&nffile->abortRequested, memory_order_acquire); i++) {
-        dataBlockV2_t *v2block = ReadBlockV2(ctx->fd, ctx->compression, ctx->blockSize);
+        dataBlockV2_t *v2block = ReadBlockV2(ctx->fd, ctx->compression);
         if (!v2block) {
             // V2 files have no block directory - the next block cannot be located reliably
             LogError("nfreaderV2: failed to read block %u in %s - skip remaining blocks", i, nffile->fileName);
@@ -1245,7 +1243,8 @@ nffileV3_t *ConvertFileV2(const char *filename, int fd, off_t fileSize) {
         return NULL;
     }
 
-    uint32_t blockSize = hdr.BlockSize ? hdr.BlockSize : WRITE_BUFFSIZE;
+    // sizes the V4 output blocks only - a V2 block never exceeds BUFFSIZE
+    uint32_t blockSize = (hdr.BlockSize && hdr.BlockSize <= BUFFSIZE) ? hdr.BlockSize : WRITE_BUFFSIZE;
 
     // Read appendix (stat_record + ident)
     stat_record_t *stat_record = calloc(1, sizeof(stat_record_t));

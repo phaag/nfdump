@@ -315,10 +315,6 @@ int VerifyFileV2(const char *filename, int verbose) {
     // tmp uncompress buffer
     dataBlockV2_t *buff = NewDataBlockV2();
 
-    // V2 files often have BlockSize == 0 (field was added late, never written)
-    // Default to WRITE_BUFFSIZE which is the standard V2 max uncompressed payload
-    uint32_t blockSize = fileHeader.BlockSize ? fileHeader.BlockSize : WRITE_BUFFSIZE;
-
     printf("Checking data blocks\n");
     if (verbose == 0) setvbuf(stdout, (char *)NULL, _IONBF, 0);
 
@@ -421,7 +417,7 @@ int VerifyFileV2(const char *filename, int verbose) {
                 dataBlockV2_t *b = readBlock;
                 readBlock = buff;
                 buff = b;
-                if (Uncompress_BlockV2_LZO(buff, readBlock, blockSize) < 0) {
+                if (Uncompress_BlockV2_LZO(buff, readBlock, BUFFSIZE) < 0) {
                     LogError("LZO decompress failed");
                     failed = 1;
                 }
@@ -430,7 +426,7 @@ int VerifyFileV2(const char *filename, int verbose) {
                 dataBlockV2_t *b = readBlock;
                 readBlock = buff;
                 buff = b;
-                if (Uncompress_BlockV2_LZ4(buff, readBlock, blockSize) < 0) {
+                if (Uncompress_BlockV2_LZ4(buff, readBlock, BUFFSIZE) < 0) {
                     LogError("LZ4 decompress failed");
                     failed = 1;
                 }
@@ -439,7 +435,7 @@ int VerifyFileV2(const char *filename, int verbose) {
                 dataBlockV2_t *b = readBlock;
                 readBlock = buff;
                 buff = b;
-                if (Uncompress_BlockV2_BZ2(buff, readBlock, blockSize) < 0) {
+                if (Uncompress_BlockV2_BZ2(buff, readBlock, BUFFSIZE) < 0) {
                     LogError("Bzip2 decompress failed");
                     failed = 1;
                 }
@@ -448,7 +444,7 @@ int VerifyFileV2(const char *filename, int verbose) {
                 dataBlockV2_t *b = readBlock;
                 readBlock = buff;
                 buff = b;
-                if (Uncompress_BlockV2_ZSTD(buff, readBlock, blockSize) < 0) {
+                if (Uncompress_BlockV2_ZSTD(buff, readBlock, BUFFSIZE) < 0) {
                     LogError("Zstd decompress failed");
                     failed = 1;
                 }
