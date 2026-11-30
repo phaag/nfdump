@@ -281,7 +281,11 @@ static inline void SetApplication_latency(struct FlowNode *node, const struct ti
 
 }  // End of SetApplication_latency
 
+// max payload stored per flow - keeps the flow record far below the uint16_t record size limit
+#define MAX_FLOW_PAYLOAD 4096u
+
 static inline void AddPayload(struct FlowNode *Node, void *payload, size_t payloadSize) {
+    if (payloadSize > MAX_FLOW_PAYLOAD) payloadSize = MAX_FLOW_PAYLOAD;
     Node->coldNode.payload = malloc(payloadSize);
     if (!Node->coldNode.payload) {
         LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));

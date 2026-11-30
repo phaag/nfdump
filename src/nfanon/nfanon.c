@@ -316,6 +316,21 @@ static inline void AnonRecord(recordHeaderV3_t *v3Record, int anon_src, int anon
 
 }  // End of AnonRecord
 
+// The workers anonymize the records of a block in place - validate all records of the block first.
+// A record with an inconsistent size or elements cannot be anonymized safely.
+static int ValidateBlock(dataBlock_t *dataBlock) {
+    record_header_t *record_ptr = GetCursor(dataBlock);
+    uint32_t sumSize = 0;
+    for (uint32_t i = 0; i < dataBlock->NumRecords; i++) {
+        uint32_t left = dataBlock->size - sumSize;
+        if (left < sizeof(record_header_t) || record_ptr->size < sizeof(record_header_t) || record_ptr->size > left) return 0;
+        if (record_ptr->type == V3Record && !VerifyV3Record((recordHeaderV3_t *)record_ptr)) return 0;
+        sumSize += record_ptr->size;
+        record_ptr = (record_header_t *)((void *)record_ptr + record_ptr->size);
+    }
+    return 1;
+}  // End of ValidateBlock
+
 static void process_data(char *wfile, int verbose, worker_param_t **workerList, int numWorkers, pthread_control_barrier_t *barrier,
                           dataBlock_t **dataBlockPtr) {
     const char spinner[4] = {'|', '/', '-', '\\'};
@@ -418,6 +433,15 @@ static void process_data(char *wfile, int verbose, worker_param_t **workerList, 
         }
 
         dbg_printf("Next block: %d, Records: %u\n", blk_count, (*dataBlockPtr)->NumRecords);
+        if (!ValidateBlock(*dataBlockPtr)) {
+            // drop the corrupt block - do not write records, which could not be anonymized
+            LogError("Corrupt data block in %s - skip %u records", cfile, (*dataBlockPtr)->NumRecords);
+            FreeDataBlock(*dataBlockPtr);
+            *dataBlockPtr = NULL;
+            nextBlock = ReadBlock(nffile_r, NULL);
+            continue;
+        }
+
         // release workers from barrier
         pthread_control_barrier_release(barrier);
 
