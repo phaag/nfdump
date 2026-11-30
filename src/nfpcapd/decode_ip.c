@@ -57,13 +57,6 @@ static int is_duplicate(const uint8_t *data_ptr, uint32_t len, size_t header_len
 static decode_state_t decode_ip_layer(decode_ctx_t *ctx) {
     cursor_t *cur = &ctx->cur;
 
-    // Free any previous defragmented buffer (nested IP-in-IP case)
-    if (ctx->defragmented) {
-        free(ctx->defragmented);
-        ctx->defragmented = NULL;
-        dbg_printf("Freed outer defragmented buffer for nested IP processing\n");
-    }
-
     uint8_t ipVersion;
     if (!cursor_get(cur, &ipVersion, sizeof(uint8_t))) {
         LogError("Length error decoding IP version");
@@ -148,6 +141,9 @@ static decode_state_t decode_ipv6(decode_ctx_t *ctx) {
             dbg_printf("IPv6 de-fragmentation not yet completed\n");
             return DECODE_DONE;
         }
+        // nested IP-in-IP: the inner datagram was reassembled from fragments within an outer
+        // reassembled one - the cursor moves to the new buffer, the outer one is no longer used
+        if (ctx->defragmented) free(ctx->defragmented);
         ctx->defragmented = payload;
         ctx->ipPayloadLength = reassembledLength;
         cur->ptr = payload;
@@ -254,6 +250,9 @@ static decode_state_t decode_ipv4(decode_ctx_t *ctx) {
         }
 
         // packet defragmented - set payload to defragmented data
+        // nested IP-in-IP: the inner datagram was reassembled from fragments within an outer
+        // reassembled one - the cursor moves to the new buffer, the outer one is no longer used
+        if (ctx->defragmented) free(ctx->defragmented);
         ctx->defragmented = payload;
         ctx->ipPayloadLength = reassembledLength;
         cur->ptr = payload;
