@@ -165,7 +165,8 @@ static int StorePcapFlow(flowParam_t *flowParam, struct FlowNode *Node) {
             if (Node->coldNode.mpls[0]) {
                 UpdateRecordSize(EXmplsLabelSize);
                 PushExtension(recordHeader, EXmplsLabel, mplsLabel);
-                for (int i = 0; Node->coldNode.mpls[i] != 0; i++) {
+                // mpls[] may be completely filled - no terminating 0 label then
+                for (int i = 0; i < 10 && Node->coldNode.mpls[i] != 0; i++) {
                     mplsLabel->mplsLabel[i] = ntohl(Node->coldNode.mpls[i]) >> 8;
                 }
             }

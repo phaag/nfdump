@@ -1552,19 +1552,31 @@ static void readFlowSample_header(SFSample *sample) {
         sample->stripped = getData32(sample);
         dbg_printf("strippedBytes %u\n", sample->stripped);
     }
-    sample->headerLen = getData32(sample);
-    dbg_printf("headerLen %u\n", sample->headerLen);
+    uint32_t headerLen = getData32(sample);
+    dbg_printf("headerLen %u\n", headerLen);
+
+    uint8_t *headerStart = (uint8_t *)sample->datap;  // sampled header in the datagram
+    skipBytes(sample, headerLen);                     // aborts, if it exceeds the datagram
 
     if (!sample->header) {
-        sample->header = (uint8_t *)sample->datap; /* just point at the header */
+        sample->header = headerStart; /* just point at the header */
+        sample->headerLen = headerLen;
+    } else {
+        // tunnel decoding: header points to the inner packet within the sampled header -
+        // only the bytes from there to the end of the sampled header belong to it
+        uint8_t *headerEnd = headerStart + headerLen;
+        if (sample->header < headerStart || sample->header > headerEnd) {
+            SFABORT(sample, SF_ABORT_DECODE_ERROR);
+        }
+        sample->headerLen = (uint32_t)(headerEnd - sample->header);
     }
-
-    skipBytes(sample, sample->headerLen);
+#ifdef DEVEL
     {
         char scratch[2000];
         printHex(sample->header, sample->headerLen, scratch, 2000, 0, 2000);
         dbg_printf("headerBytes %s\n", scratch);
     }
+#endif
 
     sample->gotIPV4 = NO;
     sample->gotIPV6 = NO;

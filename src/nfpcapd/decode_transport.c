@@ -51,6 +51,19 @@ typedef struct gre_hdr_s {
 } gre_hdr_t;
 
 // static prototypes
+// Transport payload: from the cursor to the end of the IP payload. The cursor is beyond the
+// IP payload end, if the IP payload is shorter than the transport header - no payload then.
+// payloadSize is a size_t - a negative length must never be assigned.
+static inline __attribute__((always_inline)) void SetPayload(decode_ctx_t *ctx, const cursor_t *cur) {
+    ptrdiff_t len = ctx->ipPayloadEnd - cur->ptr;
+    if (len > 0) {
+        ctx->payloadSize = (size_t)len;
+        ctx->payload = (void *)cur->ptr;
+    } else {
+        ctx->payloadSize = 0;
+    }
+}  // End of SetPayload
+
 static decode_state_t decode_udp(decode_ctx_t *ctx);
 
 static decode_state_t decode_tcp(decode_ctx_t *ctx);
@@ -170,8 +183,7 @@ static inline decode_state_t decode_tcp(decode_ctx_t *ctx) {
         return DECODE_SKIP;
     }
 
-    ctx->payloadSize = (ptrdiff_t)(ctx->ipPayloadEnd - cur->ptr);
-    if (ctx->payloadSize > 0) ctx->payload = (void *)cur->ptr;
+    SetPayload(ctx, cur);
 
 #ifdef DEVEL
     printf("  Size TCP header: %u, size TCP payload: %zu ", size_tcp, ctx->payloadSize);
@@ -205,8 +217,7 @@ static decode_state_t decode_icmp(decode_ctx_t *ctx) {
     uint8_t icmp_type = icmp_hdr[0];
     uint8_t icmp_code = icmp_hdr[1];
 
-    ctx->payloadSize = (ptrdiff_t)(ctx->ipPayloadEnd - cur->ptr);
-    if (ctx->payloadSize > 0) ctx->payload = (void *)cur->ptr;
+    SetPayload(ctx, cur);
 
     ctx->hotNode->flowKey.dst_port = (icmp_type << 8) + icmp_code;
     dbg_printf("  IPv%d ICMP: type: %u, code: %u\n", ctx->ipVersion, icmp_type, icmp_code);
@@ -224,8 +235,7 @@ static decode_state_t decode_icmpv6(decode_ctx_t *ctx) {
         return DECODE_SKIP;
     }
 
-    ctx->payloadSize = (ptrdiff_t)(ctx->ipPayloadEnd - cur->ptr);
-    if (ctx->payloadSize > 0) ctx->payload = (void *)cur->ptr;
+    SetPayload(ctx, cur);
 
     ctx->hotNode->flowKey.dst_port = (icmp6.icmp6_type << 8) + icmp6.icmp6_code;
     dbg_printf("  IPv%d ICMP: type: %u, code: %u\n", ctx->ipVersion, icmp6.icmp6_type, icmp6.icmp6_code);
@@ -329,8 +339,7 @@ static decode_state_t decode_gre(decode_ctx_t *ctx) {
             return DECODE_SKIP;
         }
 
-        ctx->payloadSize = (ptrdiff_t)(ctx->ipPayloadEnd - cur->ptr);
-        if (ctx->payloadSize > 0) ctx->payload = (void *)cur->ptr;
+        SetPayload(ctx, cur);
 
         ProcessOtherFlow(ctx->packetParam, ctx->hotNode, ctx->coldNode, ctx->payload, ctx->payloadSize);
         return DECODE_DONE;
@@ -382,8 +391,7 @@ static decode_state_t decode_other(decode_ctx_t *ctx) {
     cursor_t *cur = &ctx->cur;
 
     // not handled transport protocol - raw flow
-    ctx->payloadSize = (ptrdiff_t)(ctx->ipPayloadEnd - cur->ptr);
-    if (ctx->payloadSize > 0) ctx->payload = (void *)cur->ptr;
+    SetPayload(ctx, cur);
 
     dbg_printf("  raw proto: %u, payload size: %zu\n", ctx->IPproto, ctx->payloadSize);
 
