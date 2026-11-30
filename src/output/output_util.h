@@ -33,6 +33,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 typedef enum { DIR_IN = 0, DIR_OUT } dirInOut_t;
 
@@ -46,5 +47,9 @@ char *FlowEndString(uint8_t biFlow);
 #define NBARIDSTRLEN 64
 
 char *NbarIDString(char *buff, size_t buffLen, int engineWidth, const uint8_t *id, uint32_t idLen);
+
+char *JSONEscape(char *dst, const char *end, const char *s);
+
+void PrintSafeString(FILE *stream, const char *s);
 
 #endif

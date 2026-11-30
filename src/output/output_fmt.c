@@ -1320,8 +1320,10 @@ static void String_sniName(FILE *stream, recordHandle_t *recordHandle) {
         }
     }
 
-    // ssl is defined
-    fprintf(stream, "%6s", ssl != NULL ? ssl->sniName : "");
+    // ssl is defined - the sni name comes from payload data
+    size_t len = strlen(ssl->sniName);
+    if (len < 6) fprintf(stream, "%*s", (int)(6 - len), "");
+    PrintSafeString(stream, ssl->sniName);
 
 }  // End of String_sniName
 
@@ -2749,7 +2751,7 @@ static void String_xlateDstAddrPort(FILE *stream, recordHandle_t *recordHandle) 
 static void String_userName(FILE *stream, recordHandle_t *recordHandle) {
     EXnselUser_t *nselUser = (EXnselUser_t *)recordHandle->extensionList[EXnselUserID];
 
-    fprintf(stream, "%s", nselUser ? nselUser->username : "<empty>");
+    PrintSafeString(stream, nselUser ? nselUser->username : "<empty>");
 
 }  // End of String_userName
 
@@ -2794,5 +2796,5 @@ static void String_outServiceID(FILE *stream, recordHandle_t *recordHandle) {
 static void String_natString(FILE *stream, recordHandle_t *recordHandle) {
     char *natString = (char *)recordHandle->extensionList[EXnokiaNatStringID];
 
-    fprintf(stream, "%s", natString ? natString : "<unknown>");
+    PrintSafeString(stream, natString ? natString : "<unknown>");
 }  // End of String_natString

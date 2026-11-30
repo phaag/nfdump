@@ -112,7 +112,28 @@ static uint32_t recordCount = 0;
         *streamPtr++ = '\n';                              \
     } while (0)
 
-#define STREAMBUFFSIZE 4096
+// untrusted strings - from exporter or payload data - are JSON escaped and truncated at STRINGLIMIT.
+// The reserve above STRINGLIMIT holds all fixed size elements of a record, so a record always fits.
+#define AddElementStringEsc(e, s)                                         \
+    do {                                                                  \
+        *streamPtr++ = ' ';                                               \
+        *streamPtr++ = ' ';                                               \
+        *streamPtr++ = '"';                                               \
+        size_t len = strlen(e);                                           \
+        memcpy(streamPtr, e, len);                                        \
+        streamPtr += len;                                                 \
+        const char *sep = "\" : \"";                                      \
+        memcpy(streamPtr, sep, 5);                                        \
+        streamPtr += 5;                                                   \
+        streamPtr = JSONEscape(streamPtr, streamBuff + STRINGLIMIT, (s)); \
+        const char *eoe = "\",";                                          \
+        memcpy(streamPtr, eoe, 2);                                        \
+        streamPtr += 2;                                                   \
+        *streamPtr++ = '\n';                                              \
+    } while (0)
+
+#define STREAMBUFFSIZE 16384
+#define STRINGLIMIT (STREAMBUFFSIZE - 4096)
 #define STREAMLEN(ptr)                                \
     ((ptrdiff_t)STREAMBUFFSIZE - (ptr - streamBuff)); \
     assert((ptr - streamBuff) < STREAMBUFFSIZE)
@@ -519,7 +540,7 @@ static char *string_payload(char *streamPtr, payloadHandle_t *payloadHandle, con
         if (ssl->sniName[0]) {
             char token[64];
             snprintf(token, 64, "%s_sni", prefix);
-            AddElementString(token, ssl->sniName);
+            AddElementStringEsc(token, ssl->sniName);
         }
     }
 
@@ -768,7 +789,7 @@ static char *stringEXnselUserID(char *streamPtr, void *extensionRecord) {
     EXnselUser_t *nselUser = (EXnselUser_t *)extensionRecord;
 
     char *name = nselUser->username[0] ? nselUser->username : "<empty>";
-    AddElementString("user_name", name);
+    AddElementStringEsc("user_name", name);
 
     return streamPtr;
 }  // End of stringEXnselUserID
@@ -829,7 +850,7 @@ static char *stringEXnokiaNat(char *streamPtr, void *extensionRecord) {
 static char *stringEXnokiaNatString(char *streamPtr, void *extensionRecord) {
     char *natString = (char *)extensionRecord;
 
-    AddElementString("natString", natString);
+    AddElementStringEsc("natString", natString);
 
     return streamPtr;
 }  // End of String_natString

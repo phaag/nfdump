@@ -154,3 +154,54 @@ char *NbarIDString(char *buff, size_t buffLen, int engineWidth, const uint8_t *i
     return buff;
 
 }  // End of NbarIDString
+
+/*
+ * Append string s JSON escaped to dst: '"', '\' and control characters are escaped.
+ * Writes nothing at or beyond end - s is truncated if it does not fit, an escape sequence
+ * is never split. No '\0' is appended. Returns the new write position.
+ * Use for strings from remote sources, such as exporter or payload data.
+ */
+char *JSONEscape(char *dst, const char *end, const char *s) {
+    static const char hex[] = "0123456789abcdef";
+
+    for (; *s; s++) {
+        uint8_t c = (uint8_t)*s;
+        if (c >= 0x20 && c != '"' && c != '\\' && c != 0x7f) {
+            if (dst >= end) break;
+            *dst++ = (char)c;
+        } else if (c == '"' || c == '\\') {
+            if ((end - dst) < 2) break;
+            dst[0] = '\\';
+            dst[1] = (char)c;
+            dst += 2;
+        } else {
+            if ((end - dst) < 6) break;
+            memcpy(dst, "\\u00", 4);
+            dst[4] = hex[c >> 4];
+            dst[5] = hex[c & 0xF];
+            dst += 6;
+        }
+    }
+
+    return dst;
+
+}  // End of JSONEscape
+
+/*
+ * Print string s to stream with control characters replaced by '.'.
+ * Use for strings from remote sources, so they cannot inject terminal escape sequences or lines.
+ */
+void PrintSafeString(FILE *stream, const char *s) {
+    const char *run = s;
+
+    for (; *s; s++) {
+        uint8_t c = (uint8_t)*s;
+        if (c < 0x20 || c == 0x7f) {
+            if (s > run) fwrite(run, 1, s - run, stream);
+            fputc('.', stream);
+            run = s + 1;
+        }
+    }
+    if (s > run) fwrite(run, 1, s - run, stream);
+
+}  // End of PrintSafeString
