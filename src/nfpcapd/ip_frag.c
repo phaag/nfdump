@@ -267,6 +267,15 @@ static int findHole(ipFrag_t *fragment, uint16_t fragFirst, uint16_t fragLast, i
             return 0;
         }
 
+        // A new hole stores its hole_t header inline at its first byte - it must be large enough
+        // to hold it. With 8 byte aligned offsets and lengths of non-final fragments, this holds
+        // always - check anyway, so a hole header can never be written beyond the hole.
+        if ((fragFirst > hole.first && (fragFirst - hole.first) < sizeof(hole_t)) ||
+            (moreFragments && fragLast < hole.last && (hole.last - fragLast) < sizeof(hole_t))) {
+            dbg_printf("defrag - hole %u - %u - remaining hole too small, reject\n", hole.first, hole.last);
+            return 0;
+        }
+
         // Hole found! Delete it from the linked list
         if (!hasPrev) {
             fragment->holeList = hole.next;
