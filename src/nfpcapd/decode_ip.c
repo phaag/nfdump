@@ -148,7 +148,11 @@ static decode_state_t decode_ipv6(decode_ctx_t *ctx) {
 
         ctx->IPproto = ip6_frag_hdr.ip6f_nxt;
         uint32_t reassembledLength = 0;
-        void *payload = ProcessIP6Fragment(&ip6, &ip6_frag_hdr, cur->end, &reassembledLength, ctx->hdr->ts.tv_sec);
+        // fragment payload length: the IPv6 payload length after the extension headers
+        struct ip6_hdr fragment_ip6 = ip6;
+        fragment_ip6.ip6_plen = htons(remaining_plen);
+        // pass the fragment header in the capture buffer - the fragment payload follows it
+        void *payload = ProcessIP6Fragment(&fragment_ip6, cur->ptr, cur->end, &reassembledLength, ctx->hdr->ts.tv_sec);
         if (payload == NULL) {
             // not yet complete
             dbg_printf("IPv6 de-fragmentation not yet completed\n");

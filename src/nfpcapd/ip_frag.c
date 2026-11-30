@@ -83,6 +83,8 @@ typedef struct ip6Frag_s {
 // fragment list
 // use dynamic batches of NUMFRAGMENTS for the fragment array
 #define NUMFRAGMENTS 32
+// max number of concurrent reassemblies - each uses a 64k payload block
+#define MAX_FRAGMENTS 256
 static struct ipFragList_s {
     uint32_t numFrags;   // number of fragments in array
     ipFrag_t *fragList;  // dynamic array of fragments. Batches of NUMFRAGMENTS
@@ -147,6 +149,10 @@ static ipFrag_t *getIPFragement(const ip128_t *srcAddr, const ip128_t *dstAddr, 
     if (slot == ipFragList.numFrags) {
         // fragID not found
         if (firstEmpty < 0) {
+            if (ipFragList.numFrags >= MAX_FRAGMENTS) {
+                LogVerbose("Too many incomplete IP fragments; dropping fragment");
+                return NULL;
+            }
             // no empty slot  - no slots yet or all slots exhausted - extend fragment list by NUMFRAGMENTS
             void *tmp = realloc(ipFragList.fragList, (ipFragList.numFrags + NUMFRAGMENTS) * sizeof(ipFrag_t));
             if (!tmp) {
@@ -243,6 +249,15 @@ static int findHole(ipFrag_t *fragment, uint16_t fragFirst, uint16_t fragLast, i
             return 0;
         }
 
+        // A new hole stores its hole_t header inline at its first byte - it must be large enough
+        // to hold it. With 8 byte aligned offsets and lengths of non-final fragments, this holds
+        // always - check anyway, so a hole header can never be written beyond the hole.
+        if ((fragFirst > hole.first && (fragFirst - hole.first) < sizeof(hole_t)) ||
+            (moreFragments && fragLast < hole.last && (hole.last - fragLast) < sizeof(hole_t))) {
+            dbg_printf("defrag - hole %u - %u - remaining hole too small, reject\n", hole.first, hole.last);
+            return 0;
+        }
+
         // Hole found! Delete it from the linked list
         if (!hasPrev) {
             fragment->holeList = hole.next;
@@ -285,22 +300,31 @@ static int findHole(ipFrag_t *fragment, uint16_t fragFirst, uint16_t fragLast, i
 }  // End of findHole
 
 // Defragment IPv6 packets according RFC815
-void *ProcessIP6Fragment(const struct ip6_hdr *ip6, const struct ip6_frag *ip6_frag, const void *eodata, uint32_t *payloadLength, time_t when) {
+// ip6 is a copy of the IPv6 header with the payload length remaining after the extension headers.
+// ip6_frag_in points to the fragment header in the capture buffer - the fragment payload follows it.
+void *ProcessIP6Fragment(const struct ip6_hdr *ip6, const uint8_t *ip6_frag_in, const void *eodata, uint32_t *payloadLength, time_t when) {
+    if ((const uint8_t *)eodata - ip6_frag_in < (ptrdiff_t)sizeof(struct ip6_frag)) return NULL;
+    struct ip6_frag ip6_frag_copy;
+    memcpy(&ip6_frag_copy, ip6_frag_in, sizeof(ip6_frag_copy));
+    const struct ip6_frag *ip6_frag = &ip6_frag_copy;
+
     ip128_t srcAddr, dstAddr;
     memcpy(srcAddr.bytes, ip6->ip6_src.s6_addr, 16);
     memcpy(dstAddr.bytes, ip6->ip6_dst.s6_addr, 16);
     uint32_t fragID = ntohl(ip6_frag->ip6f_ident);
 
-    ipFrag_t *fragment = getIPFragement(&srcAddr, &dstAddr, fragID, when);
-    if (!fragment) return NULL;
-
     uint16_t offset = ntohs(ip6_frag->ip6f_offlg);
     int moreFragments = offset & 0x1;
     offset = offset & 0xFFF8;
-    uint16_t ipPayloadLength = ntohs(ip6->ip6_ctlun.ip6_un1.ip6_un1_plen) - sizeof(struct ip6_frag);
-    void *ipPayload = (void *)ip6_frag + sizeof(struct ip6_frag);
+    uint16_t plen = ntohs(ip6->ip6_ctlun.ip6_un1.ip6_un1_plen);
+    if (plen < sizeof(struct ip6_frag)) return NULL;
+    uint16_t ipPayloadLength = plen - sizeof(struct ip6_frag);
+    const uint8_t *ipPayload = ip6_frag_in + sizeof(struct ip6_frag);
 
-    if ((uint8_t *)ipPayload + ipPayloadLength > (uint8_t *)eodata) {
+    // RFC 8200: the length of a non-final fragment must be a multiple of 8
+    if (ipPayloadLength == 0 || (moreFragments && (ipPayloadLength & 7))) return NULL;
+
+    if (ipPayload > (const uint8_t *)eodata || ipPayloadLength > (size_t)((const uint8_t *)eodata - ipPayload)) {
         LogError("IPv6 Fragment exceeds capture buffer");
         return NULL;
     }
@@ -310,6 +334,9 @@ void *ProcessIP6Fragment(const struct ip6_hdr *ip6, const struct ip6_frag *ip6_f
         LogError("IPv6 Fragment would exceed maximum IP packet size");
         return NULL;
     }
+
+    ipFrag_t *fragment = getIPFragement(&srcAddr, &dstAddr, fragID, when);
+    if (!fragment) return NULL;
 
     uint16_t fragFirst = offset;
     uint16_t fragLast = offset + ipPayloadLength - 1;
@@ -368,17 +395,20 @@ void *ProcessIP4Fragment(const uint8_t *ip4In, const void *eodata, uint32_t *pay
     memcpy(dstAddr.bytes + 12, &ip4->ip_dst.s_addr, 4);
 
     uint32_t fragID = ntohs(ip4->ip_id);
-    ipFrag_t *fragment = getIPFragement(&srcAddr, &dstAddr, fragID, when);
-    if (!fragment) return NULL;
-
     uint16_t ip_off = ntohs(ip4->ip_off);
     uint32_t offset = (ip_off & IP_OFFMASK) << 3;
     int moreFragments = ip_off & IP_MF;
 
-    ptrdiff_t sizeIP = (ip4->ip_hl << 2);
-    uint16_t ipPayloadLength = ntohs(ip4->ip_len) - sizeIP;
+    size_t sizeIP = (size_t)ip4->ip_hl << 2;
+    uint16_t totalLength = ntohs(ip4->ip_len);
+    if (sizeIP < sizeof(struct ip) || totalLength < sizeIP) return NULL;
+    uint16_t ipPayloadLength = totalLength - sizeIP;
     const uint8_t *ipPayload = ip4In + sizeIP;
-    if (ipPayload + ipPayloadLength > (const uint8_t *)eodata) {
+
+    // RFC 791: the length of a non-final fragment must be a multiple of 8
+    if (ipPayloadLength == 0 || (moreFragments && (ipPayloadLength & 7))) return NULL;
+
+    if (ipPayload > (const uint8_t *)eodata || ipPayloadLength > (size_t)((const uint8_t *)eodata - ipPayload)) {
         LogError("IPv4 Fragment exceeds capture buffer");
         return NULL;
     }
@@ -388,6 +418,9 @@ void *ProcessIP4Fragment(const uint8_t *ip4In, const void *eodata, uint32_t *pay
         LogError("IPv4 Fragment would exceed maximum IP packet size");
         return NULL;
     }
+
+    ipFrag_t *fragment = getIPFragement(&srcAddr, &dstAddr, fragID, when);
+    if (!fragment) return NULL;
 
     uint16_t fragFirst = offset;
     uint16_t fragLast = offset + ipPayloadLength - 1;
