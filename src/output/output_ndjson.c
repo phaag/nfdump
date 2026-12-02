@@ -306,7 +306,7 @@ static char *stringEXipInfo(char *streamPtr, uint8_t *extensionRecord) {
     EXipInfo_t *ipInfo = (EXipInfo_t *)extensionRecord;
 
     if (ipInfo->fragmentFlags) {
-        char flags[4] = "--\0";
+        char flags[5] = "--\0\0";
         if (ipInfo->fragmentFlags & flagDF) {
             flags[0] = 'D';
             flags[1] = 'F';
