@@ -329,9 +329,9 @@ static void *dns_preproc(const void *payload, payloadHandle_t *payloadHandle, re
     if (genericFlow->srcPort != 53 && genericFlow->dstPort != 53) return NULL;
 
     void *dns = NULL;
-    if (genericFlow->proto == IPPROTO_TCP)
-        dns = dnsPayloadDecode(payload + 2, payloadLength - 2);
-    else
+    if (genericFlow->proto == IPPROTO_TCP) {
+        if (payloadLength > 2) dns = dnsPayloadDecode(payload + 2, payloadLength - 2);
+    } else
         dns = dnsPayloadDecode(payload, payloadLength);
     payloadHandle->dns = dns;
     return dns;

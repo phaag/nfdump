@@ -739,7 +739,7 @@ static void inoutPayload(FILE *stream, recordHandle_t *recordHandle, payloadHand
         void *dnsDecoded = payloadHandle->dns;
         if (dnsDecoded == NULL) {
             if (genericFlow->proto == IPPROTO_TCP) {
-                dnsDecoded = dnsPayloadDecode(payload + 2, payloadLength - 2);
+                if (payloadLength > 2) dnsDecoded = dnsPayloadDecode(payload + 2, payloadLength - 2);
             } else {
                 dnsDecoded = dnsPayloadDecode(payload, payloadLength);
             }
