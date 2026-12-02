@@ -307,7 +307,8 @@ static int PreProcessBlock(dataBlock_t *dataBlock) {
     uint32_t sumSize = 0;
     unsigned i;
     for (i = 0; i < dataBlock->NumRecords; i++) {
-        if ((sumSize + record_ptr->size) > dataBlock->size || (record_ptr->size < sizeof(record_header_t))) {
+        if ((sumSize + sizeof(record_header_t)) > dataBlock->size || (sumSize + record_ptr->size) > dataBlock->size ||
+            (record_ptr->size < sizeof(record_header_t))) {
             if (sumSize == dataBlock->size) {
                 LogError("DataBlock count error");
                 LogError("DataBlock: count: %u, size: %u. Found: %u, size: %u", dataBlock->NumRecords, dataBlock->size, i, sumSize);
