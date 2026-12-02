@@ -324,6 +324,7 @@ static dns_rcode_t read_domain(ddns_context *data, const char **result) {
     *result = (char *)data->dest.ptr;
     loop = 0;
 
+    if (parse->size == 0) return RCODE_FORMAT_ERROR;
     do {
         /*----------------------------
         ; read in a domain segment
