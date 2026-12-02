@@ -380,9 +380,9 @@ static void *dns_preproc(const EXPayload_t *payload, payloadHandle_t *payloadHan
     if (genericFlow->srcPort != 53 && genericFlow->dstPort != 53) return NULL;
 
     void *dns = NULL;
-    if (genericFlow->proto == IPPROTO_TCP)
-        dns = dnsPayloadDecode(payload->payload + 2, payloadLength - 2);
-    else
+    if (genericFlow->proto == IPPROTO_TCP) {
+        if (payloadLength > 2) dns = dnsPayloadDecode(payload->payload + 2, payloadLength - 2);
+    } else
         dns = dnsPayloadDecode(payload->payload, payloadLength);
     payloadHandle->dns = dns;
     return dns;
