@@ -28,7 +28,7 @@
  *
  */
 
-#include <assert.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,14 +50,6 @@ static void InitCompat16(void) {
 }  // End of InitCompat16
 
 static inline int ConvertRecordV2(common_record_t *commonRecord, dataBlock_t *dataBlock) {
-    /*
-     * v2 blocks are max 1MB. v3 blocks have 2MB.
-     * each v2 block can be stored in a v3 block
-     * check anyway
-     */
-    uint32_t required = 2 * commonRecord->size;
-    assert(IsAvailable(dataBlock, required));
-
     record_header_t *v3record_ptr = GetCurrentCursor(dataBlock);
     void *p = commonRecord->data;
 
@@ -84,6 +76,15 @@ static inline int ConvertRecordV2(common_record_t *commonRecord, dataBlock_t *da
     }
     extension_info_t *extension_info = extension_map_list->slot[map_id];
     extension_map_t *extension_map = extension_info->map;
+
+    // the record must hold all data, the flags and the extension map describe
+    uint32_t dataSize = (TestFlag(commonRecord->flags, FLAG_IPV6_ADDR) ? 4 * sizeof(uint64_t) : 2 * sizeof(uint32_t)) +
+                        (TestFlag(commonRecord->flags, FLAG_PKG_64) ? sizeof(uint64_t) : sizeof(uint32_t)) +
+                        (TestFlag(commonRecord->flags, FLAG_BYTES_64) ? sizeof(uint64_t) : sizeof(uint32_t)) + extension_map->extension_size;
+    if ((offsetof(common_record_t, data) + dataSize) > commonRecord->size) {
+        LogError("Corrupt data file. record size %u too small for extension map %u. Skip record.\n", commonRecord->size, map_id);
+        return 0;
+    }
 
     AddV3Header(v3record_ptr, recordHeader);
     recordHeader->exporterID = commonRecord->exporter_sysid;
@@ -401,9 +402,8 @@ static inline int ConvertRecordV2(common_record_t *commonRecord, dataBlock_t *da
                 p = (void *)tpl->data;
             } break;
             case EX_NEL_GLOBAL_IP_v4: {
-                tpl_ext_47_t *tpl = (tpl_ext_47_t *)p;
+                // no longer supported - extension size 0, no data in the record
                 LogError("Old extension ID %u, no longer supported", EX_NEL_GLOBAL_IP_v4);
-                p = (void *)tpl->data;
             } break;
             case EX_PORT_BLOCK_ALLOC: {
                 tpl_ext_48_t *tpl = (tpl_ext_48_t *)p;
@@ -453,9 +453,17 @@ void ConvertBlockType2(dataBlock_t *v2DataBlock, dataBlock_t *v3DataBlock) {
     record_header_t *v2record_ptr = GetCursor(v2DataBlock);
     uint32_t sumSize = 0;
     for (int i = 0; i < v2DataBlock->NumRecords; i++) {
-        if ((sumSize + v2record_ptr->size) > v2DataBlock->size || (v2record_ptr->size < sizeof(record_header_t))) {
+        if ((sumSize + sizeof(record_header_t)) > v2DataBlock->size || (v2record_ptr->size < sizeof(record_header_t)) ||
+            (sumSize + v2record_ptr->size) > v2DataBlock->size) {
             LogError("Corrupt data file. Inconsistent block size in %s line %d", __FILE__, __LINE__);
-            sumSize = 0;
+            break;
+        }
+
+        // a converted record needs about 1.6x. IsAvailable() checks WRITE_BUFFSIZE, the v3 block has
+        // BUFFSIZE - the difference covers any single record (v2 record max 2048 bytes)
+        uint32_t required = v2record_ptr->type == CommonRecordType ? 2 * v2record_ptr->size : v2record_ptr->size;
+        if (!IsAvailable(v3DataBlock, required)) {
+            LogError("Corrupt data file. Converted records exceed block size in %s line %d", __FILE__, __LINE__);
             break;
         }
 
@@ -486,6 +494,7 @@ void ConvertBlockType2(dataBlock_t *v2DataBlock, dataBlock_t *v3DataBlock) {
         }
 
         // Advance pointer by number of bytes for netflow record
+        sumSize += v2record_ptr->size;
         v2record_ptr = (record_header_t *)((void *)v2record_ptr + v2record_ptr->size);
     }
 
