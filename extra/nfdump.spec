@@ -1,5 +1,5 @@
 Name:		nfdump
-Version:	1.8.0
+Version:	1.8.1
 Release:	%mkrel 0
 Summary:	NetFlow collecting and processing tools
 License:	BSD
@@ -50,6 +50,10 @@ rm -rf $RPM_BUILD_ROOT
 %{_mandir}/man5/*
 
 %changelog
+* Fri Dec 04 2026 nfdump
+- Version 1.8.1: first production release of the 1.8.x series
+  (1.8.0 was the public beta).
+
 * Mon Aug 24 2026 nfdump
 - Version 1.8.0: bump for the 1.8.x nffile V3 / TOML-config release.
   --enable-nftrack no longer exists as its own flag (folded into
