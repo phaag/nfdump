@@ -500,7 +500,8 @@ static int send_data(void *engine, uint64_t limitRecords, unsigned int delay, in
                 case V4Record: {
                     int match;
                     processed++;
-                    MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, processed);
+                    // skip a corrupt record
+                    if (!MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, processed)) goto NEXT;
 
                     // Time based filter
                     // if no time filter is given, the result is always true

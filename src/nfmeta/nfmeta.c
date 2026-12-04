@@ -209,8 +209,8 @@ static void *workerThread(void *arg) {
             }
 
             if (recordPtr->type == V4Record) {
-                memset(&recordHandle, 0, sizeof(recordHandle));
-                MapV4RecordHandle(&recordHandle, recordPtr, 0);
+                // MapV4RecordHandle() resets the whole handle - skip a corrupt record
+                if (!MapV4RecordHandle(&recordHandle, recordPtr, 0)) goto NEXT_REC;
                 updateMetaData(&bloomHandle, &recordHandle, &firstSeen, &lastSeen);
                 UpdateStatRecord(&stat_record, &recordHandle);
             }

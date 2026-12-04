@@ -215,7 +215,8 @@ static data_row *process(void *engine) {
             switch (record_ptr->type) {
                 case V4Record: {
                     processed++;
-                    MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, processed);
+                    // skip a corrupt record
+                    if (!MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, processed)) break;
                     int ret = FilterRecord(engine, recordHandle);
 
                     if (ret == 0) {  // record failed to pass the filter

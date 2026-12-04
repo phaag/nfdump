@@ -152,7 +152,8 @@ static void *worker_thread(void *arg) {
 
             switch (record_ptr->type) {
                 case V4Record:
-                    MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, recordCount);
+                    // skip a corrupt record
+                    if (!MapV4RecordHandle(recordHandle, (recordHeaderV4_t *)record_ptr, recordCount)) break;
 
                     for (int j = self; j < (int)numChannels; j += numWorkers) {
                         int match;
