@@ -4,12 +4,10 @@ on:
     push:
         branches:
             - master
-            - devel_1.8.x
 
     pull_request:
         branches:
             - master
-            - devel_1.8.x
 
     workflow_dispatch:
 
