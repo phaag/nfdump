@@ -517,7 +517,7 @@ static int process_data(char *wfile, int verbose, worker_param_t **workerList, i
              * With -w, keep the writer open and append every input file. */
             if (nffile_w && wfile == NULL && GetReadErrors(nffile_r)) {
                 // never replace the original with a file missing unreadable blocks
-                LogError("Read error: %u data block(s) of %s could not be read - file not replaced", GetReadErrors(nffile_r), cfile);
+                LogError("Read error: %u data block(s) of %s could not be read or were corrupt - file not replaced", GetReadErrors(nffile_r), cfile);
                 FlushFileV3(nffile_w);
                 DeleteFileV3(nffile_w);
                 nffile_w = NULL;
@@ -548,7 +548,8 @@ static int process_data(char *wfile, int verbose, worker_param_t **workerList, i
                     success = 0;
                 }
                 if (wfile && GetTotalReadErrors()) {
-                    LogError("Read error: %u data block(s) could not be read and were skipped - %s is incomplete", GetTotalReadErrors(), wfile);
+                    LogError("Read error: %u data block(s) could not be read or were corrupt and were skipped - %s is incomplete",
+                             GetTotalReadErrors(), wfile);
                     success = 0;
                 }
                 done = 1;
@@ -608,9 +609,12 @@ static int process_data(char *wfile, int verbose, worker_param_t **workerList, i
                 // flow blocks). Anonymize them here too - otherwise the exporter IP is written to
                 // the output file completely unmodified, leaking it from an "anonymized" file.
                 if (!ProcessExporterBlock((expBlockV3_t *)*dataBlockPtr)) {
+                    // never write exporter IPs, which could not be anonymized - skip the block
+                    LogError("Corrupt exporter block in %s - skipped", cfile);
+                    ReportReadError(nffile_r);
                     FreeDataBlock(*dataBlockPtr);
-                    success = 0;
-                    goto done;
+                    nextBlock = ReadBlockV3(nffile_r);
+                    continue;
                 }
             } else {
                 LogError("Can't process block type %u. Write block unmodified", (*dataBlockPtr)->type);
@@ -625,9 +629,13 @@ static int process_data(char *wfile, int verbose, worker_param_t **workerList, i
 
         dbg_printf("Next block: %d, Records: %u\n", blk_count, (*dataBlockPtr)->numRecords);
         if (!ValidateFlowBlock(*dataBlockPtr)) {
+            // skip the corrupt block - its records can not be anonymized. It counts as a
+            // read error: the original file is not replaced and -w output is incomplete
+            LogError("Corrupt flow block in %s - skip %u records", cfile, (*dataBlockPtr)->numRecords);
+            ReportReadError(nffile_r);
             FreeDataBlock(*dataBlockPtr);
-            success = 0;
-            goto done;
+            nextBlock = ReadBlockV3(nffile_r);
+            continue;
         }
 
         // release workers from barrier
@@ -642,9 +650,10 @@ static int process_data(char *wfile, int verbose, worker_param_t **workerList, i
         int removed = RemoveBloomMetadata(*dataBlockPtr);
         if (removed < 0) {
             /* Do not emit a block whose record layout failed validation. */
+            LogError("Corrupt flow block in %s - skip %u records", cfile, (*dataBlockPtr)->numRecords);
+            ReportReadError(nffile_r);
             FreeDataBlock(*dataBlockPtr);
-            success = 0;
-            goto done;
+            continue;
         }
         if (removed > 0 && !bloomMetadataRemoved) {
             LogInfo("Removed IP bloom-filter metadata from anonymized output; run nfmeta to rebuild it.");
