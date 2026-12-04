@@ -1,26 +1,44 @@
-# nfdump 1.8.x
+# nfdump 1.8.1
 
 [![Build Status](https://github.com/phaag/nfdump/actions/workflows/c-cpp.yml/badge.svg)](https://github.com/phaag/nfdump/actions/workflows/c-cpp.yml)
 
 nfdump is a collection of tools for collecting, storing, processing, and
 analyzing NetFlow, IPFIX, sFlow, and packet-capture data. Nfdump supports advanced [filtering](https://gist.github.com/phaag/06369bed7f39f97e1de51b1b0f5bc29a#file-cheatsheet-md), aggregation, and enrichment (geolocation, AS, Tor) of flow data with a focus on efficiency, flexibility, and extensibility.
 
-The 1.8.x branch (codename "Colibri") is the next major generation of nfdump: a modern file format
-and runtime, secure collector-to-collector forwarding, and richer
-packet-derived flow decoding. It keeps the familiar collection and query
-workflow while giving operators a practical path to higher-volume and more
-security-conscious deployments.
+nfdump 1.8.1 is the first production release of the 1.8.x series (codename "Colibri"),
+the next major generation of nfdump: a modern file format and runtime, secure
+collector-to-collector forwarding, and richer packet-derived flow decoding. It
+keeps the familiar collection and query workflow while giving operators a
+practical path to higher-volume and more security-conscious deployments.
+1.8.0 was the public beta of this series.
 
-> [!WARNING]
-> **Public beta.** 1.8.x has substantial internal and on-disk format changes.
-> Test it with representative traffic and retain backups before using it for
-> production retention data. The command-line interfaces and configuration
-> format described here are those of the development branch and may still
-> receive compatibility fixes before the final release.
+> [!IMPORTANT]
+> 1.8.x writes the new nffile V3 format, which nfdump 1.7.x cannot read, and
+> several command-line options changed their meaning. Before migrating an
+> existing installation, read [Compatibility and migration](#compatibility-and-migration),
+> check your scripts and service files, and keep a backup of your flow archive.
 
-1.8.x is ready to explore, with many new features and improvements. Start
-with a test deployment, then use the collector manuals and migration notes to
-plan a production rollout.
+## Features
+
+- Collects NetFlow v1, v5, v7, v9, IPFIX, and sFlow, and converts live traffic
+  or pcap files into flows with `nfpcapd`.
+- Stores flows in time-rotated, compressed, optionally checksummed and
+  encrypted files; one collector can serve many exporters, each in its own
+  directory if needed.
+- Forwards decoded flows between collectors, optionally authenticated and
+  encrypted, and repeats raw exporter packets to another collector.
+- Filters flows with a tcpdump-like syntax, including payload content,
+  DNS, TLS SNI, and JA3/JA4 fingerprints.
+- Aggregates flows by any combination of fields or subnets, builds top-N
+  statistics, and pairs both directions of a connection into bidirectional
+  flows.
+- Prints flows as text, CSV, JSON, NDJSON, or user-defined formats.
+- Enriches flows with geolocation, AS, timezone, and Tor exit-node
+  information.
+- Speeds up host searches in large archives with per-block Bloom filters.
+- Exports live flow metrics to InfluxDB or Prometheus-compatible systems.
+- Anonymizes flow files with CryptoPAn.
+- Lets other programs read flow files through a C library interface.
 
 ## Highlights of 1.8.x
 
@@ -59,7 +77,7 @@ backends reduce the time a collector spends blocked on file I/O and rotation.
 #### nfcapd
 
 - The NetFlow/IPFIX collector has been substantially refactored.
-- In addition to storing flows locally, `nfcapd` can forward decoded flows to another collector over UDP with the new `-H` switch. Plain forwarding uses the nfdump native protocol version 250; version 251 adds XChaCha20-Poly1305 transport protection when built with libsodium.
+- Instead of storing flows locally, `nfcapd` can forward decoded flows to another collector over UDP with the new `-H` switch, for example from a remote site to a central collector. Plain forwarding uses the nfdump native protocol version 250; version 251 adds XChaCha20-Poly1305 transport protection when built with libsodium.
 - `-K[=passphrase|@keyfile]` instructs `nfcapd` to encrypt locally stored V3 files with XChaCha20-Poly1305.
 - `-k[=passphrase|@keyfile]` authenticates and decrypts/encrypts version-251 forwarding traffic. Rekeying and anti-replay controls are also available. See `nfcapd(1)` for the exact key-management semantics.
 - The post filter `-F <filter>` filters collected flow records before they are stored on disk or forwarded to a remote collector.
@@ -79,9 +97,17 @@ backends reduce the time a collector spends blocked on file I/O and rotation.
 #### nfpcapd
 
 - Packet-capture ingestion has been refactored around a self-contained,
-  state-machine packet decoder.
-- It can forward flow data using the native UDP forwarding transport, including
-  optional XChaCha20-Poly1305 protection when built with libsodium.
+  state-machine packet decoder. It reassembles IP fragments and decodes
+  VLAN and MPLS labels and common tunnel encapsulations.
+- `-o fat` adds MAC addresses, VLAN, and MPLS labels to the flows; `-o payload`
+  stores the payload of the first packet of each connection, which enables
+  the DNS, TLS, and JA3/JA4 filters and statistics in `nfdump`.
+- `-d` removes duplicate packets, for example when several span ports feed the
+  same sensor, and `-p <dir>` additionally stores the packets in rotated pcap
+  files.
+- Instead of storing flows locally, it can forward them using the native UDP
+  forwarding transport, including optional XChaCha20-Poly1305 protection when
+  built with libsodium.
 - Offline pcap input is batched and mmap-based; compressed gzip input uses a
   batch-copy path. This is expected to improve large offline ingests, though
   the gain depends on the capture and host.
@@ -94,11 +120,16 @@ backends reduce the time a collector spends blocked on file I/O and rotation.
 ### Analysis and metadata tools
 
 - Filter expressions are compiled into a compact filter VM program.
-- Payload regular expressions now use system **PCRE2-8** when built with libpcre2, 
-  which is well maintained and faster. Matching is binary-safe: the payload 
-  length is supplied explicitly, so embedded NUL bytes do not truncate input. 
+- Payload regular expressions now use system **PCRE2-8** when built with libpcre2,
+  which is well maintained and faster. Matching is binary-safe: the payload
+  length is supplied explicitly, so embedded NUL bytes do not truncate input.
   PCRE2 JIT is used when the installed library supports it. **Note:** If PCRE2 is not available
   at build time, payload-regex filters fail to compile.
+- Payload decoding: when flows carry payload data, for example from
+  `nfpcapd -o payload` or IPFIX `dataLinkFrameSection`, filters and statistics
+  can use the decoded DNS queries and answers, the TLS version and SNI, and the
+  JA3 and JA4 TLS fingerprints, as in `payload dns name example.org`,
+  `payload tls sni example.org`, or `-s ja3`. See [Payload analysis](#payload-analysis).
 - `nfmeta` is a new tool that builds per-flow-block IPv4/IPv6 source and
   destination Bloom filters for existing flow files. `nfdump` uses these
   metadata filters to skip whole blocks that cannot satisfy an address query,
@@ -163,11 +194,14 @@ option mapping.
 ### File formats
 
 1.8.x reads nffile V2 files written by 1.7.x transparently but always writes the new V3 format.
-Reading nffile V1 files written by 1.6.x  is no longer supported; convert them first with nfdump 1.7.8.
+nfdump 1.7.x cannot read V3 files, so upgrade all programs that read your
+archive, including any external readers, at the same time.
+Reading nffile V1 files written by 1.6.x is no longer supported; convert them
+first with any nfdump 1.7.x release (`nfdump -r old-file -w new-file`).
 
-Do not mix a beta deployment into an archive without first validating your
-readers, exporters, rotation scripts, and backup procedure. Keep the original
-files until the converted or newly collected data has been verified.
+Before you switch an existing archive to 1.8.x, validate your readers,
+exporters, rotation scripts, and backup procedure. Keep the original files
+until the converted or newly collected data has been verified.
 
 ### Migrating from 1.7.x: incompatible options
 
@@ -205,14 +239,14 @@ rows first.
 | `-l <dir>` | Legacy alias for `-w <dir>`. | Launches a program after each file rotation (`-l process`) — the collectors' old `-x process` launcher, moved here now that `-x` is the shared config-override switch. |
 | `-R <ip[/port]>` | Up to eight packet repeaters. | Exactly one repeater. |
 | `-E`, `-T` | Deprecated, silently accepted no-ops. | Removed; now rejected as unknown options. |
-| new | — | `-H` forwards decoded flows to another collector over UDP; `-K`/`-k`/`-N`/`-Q` configure backend and transport encryption. See the forwarding example above. |
+| new | — | `-H` forwards decoded flows to another collector over UDP; `-K`/`-k`/`-N`/`-Q` configure backend and transport encryption. See the forwarding example above. `-F <filter>` filters flows before they are stored or forwarded. `nfcapd -o expire` is an alternative to `-e`. |
 
 **`nfpcapd`:**
 
 | Option | 1.7.x | 1.8.x |
 | --- | --- | --- |
 | `-l <dir>`, `-T` | Legacy alias for `-w`, and a deprecated no-op flag. | Both removed outright (unlike `nfcapd`, the letter `-l` is not reused). |
-| new | — | `-K`/`-k` backend and UDP transport encryption. |
+| new | — | `-K`/`-k` backend and UDP transport encryption; `-F <filter>` filters flows before they are stored or forwarded. |
 
 **`nfanon`:**
 
@@ -221,8 +255,9 @@ rows first.
 | `-K <key>` | CryptoPAn anonymization key. | Backend file-encryption passphrase (`-K[=passphrase\|@keyfile]`). |
 | `-A <key>` | — | The CryptoPAn anonymization key, moved here from `-K`. Still required. |
 | `-q`, `-t <num>` | Deprecated flags (`-q` for quiet, `-t` as an alias for `-W`). | Both removed. |
+| new | — | `-V` prints the version. |
 
-This is the change worked through in the [nfanon example](#try-nfanon-with-separated-anonymization-and-encryption) above — it is the option remapping most likely to bite an automated 1.7.x invocation, because old and new `-K` both parse successfully but do something completely different.
+This is the change worked through in the [nfanon example](#nfanon-with-separated-anonymization-and-encryption) above — it is the option remapping most likely to bite an automated 1.7.x invocation, because old and new `-K` both parse successfully but do something completely different.
 
 **`nfreplay`:**
 
@@ -232,7 +267,7 @@ This is the change worked through in the [nfanon example](#try-nfanon-with-separ
 | `-i <host/ip>` | Compatibility alias for `-H`. | Removed; use `-H`. |
 | `-t <time>` | Selected a time window. | Removed. |
 | `-v <version>` | Sent NetFlow v5, v9, or native (250). | Also accepts `10` to send IPFIX. |
-| new | — | `-k[=passphrase\|@keyfile]` authenticates and encrypts forwarded flows (use with `-v 250`). |
+| new | — | `-k[=passphrase\|@keyfile]` authenticates and encrypts forwarded flows (use with `-v 250`); `-C <file>` reads a config file. |
 
 **`nfexpire`:**
 
@@ -253,18 +288,30 @@ This is the change worked through in the [nfanon example](#try-nfanon-with-separ
 - Running `nfdump` with no arguments at all now exits `1` instead of `0`; `-h`
   is unaffected and still exits `0`.
 
-## Build from the development tree
+## Build and install
 
-The build requires a C17 compiler, GNU autotools 2.71 or newer, flex, and
-bison. Optional libraries enable additional codecs and features.
+nfdump builds and is tested on Linux (x86_64 and ARM64), macOS, FreeBSD,
+OpenBSD, and NetBSD. The build requires a C17 compiler; optional libraries
+enable additional codecs and features.
+
+From the release archive:
 
 ```sh
-./autogen.sh
+tar xzf nfdump-1.8.1.tar.gz
+cd nfdump-1.8.1
 ./configure
 make
 make check
 sudo make install
 ```
+
+To build from a git checkout, for example the `v1.8.1` tag, you additionally
+need GNU autotools 2.71 or newer, flex, and bison, and you run `./autogen.sh`
+before `./configure`.
+
+Packaging examples are in `extra/`: Dockerfiles for Ubuntu and Alpine in
+`extra/docker/` and an RPM spec file `extra/nfdump.spec`. `make install` also
+installs the `nfdump.pc` file for `pkg-config`.
 
 Run `./configure --help` for the complete option list. Common feature toggles
 include `--enable-nfpcapd`, `--enable-readpcap`, `--enable-nfprofile`,
@@ -370,10 +417,59 @@ typical layout is:
 ```
 
 The rotation interval and naming are collector settings; five-minute files are
-a common operational choice. `nfcapd` can collect multiple exporters on one
-listener and can assign sources to separate storage directories with `-n`.
+a common operational choice. `-S` adds a date-based subdirectory layout below
+the flow directory, and `-Z` adds the timezone offset to the file names.
+
+### Collector operation
+
+`nfcapd` and `sfcapd` share the following options; see `nfcapd(1)` and
+`sfcapd(1)` for all details.
+
+**Several exporters on one listener.** Assign each exporter, identified by its
+IP addresses or networks, its own ident and directory with `-n`:
+
+```sh
+nfcapd -D -S 2 -p 9995 \
+       -n 'router1,192.0.2.1;2001:db8::1,/var/nfdump/router1' \
+       -n 'router2,192.0.2.2,/var/nfdump/router2'
+```
+
+Quote each argument, since `;` separates addresses. Packets from addresses
+not listed with `-n` are discarded.
+
+**Dynamic sources.** With `-M <dir>`, every new exporter automatically gets its
+own subdirectory, named after its IP address:
+
+```sh
+nfcapd -D -p 9995 -M /var/nfdump/dynamic
+```
+
 For high-volume sites, separate collector processes, listening ports, and
 storage paths can isolate busy exporters.
+
+**Packet repeater.** `-R host[/port]` sends every received exporter packet
+unchanged to another collector as well, for example to feed a second
+analysis system. With `-A`, the repeated packets keep the exporter's source
+address; this requires root privileges.
+
+**Metric export.** `-m <socket>` sends flow statistics to a UNIX socket every
+`-i` seconds, independently of file rotation. Use it with
+[nfexporter](https://github.com/phaag/nfexporter) (Prometheus) or
+[nfinflux](https://github.com/phaag/nfinflux) (InfluxDB):
+
+```sh
+nfcapd -D -p 9995 -w /var/nfdump/flows -m /var/run/nfcapd.sock -i 60
+```
+
+**Other inputs.** `-J <group>` joins an IPv4 or IPv6 multicast group. For
+offline processing, `-f <pcapfile>` and `-d <interface>` read exporter packets
+from a pcap file or an interface (requires `--enable-readpcap`), and `nfcapd -Y
+<yaffile>` reads flows from a [YAF](https://tools.netsa.cert.org/yaf/) file.
+`sfcapd -o tun` decodes tunnel encapsulations in sampled packet headers.
+
+**Expiry.** `-e` (or `-o expire`) runs the `nfexpire` limits configured for
+the flow directory at every file rotation, so the collector keeps the archive
+within its size or age limits.
 
 The V3 backend stores data in blocks. Its directory and footer allow the
 reader to locate blocks without treating the file as one monolithic record
@@ -392,7 +488,7 @@ integration with other tools.
 For example, aggregate TLS traffic by source and destination address:
 
 ```sh
-nfdump -r /var/nfdump/edge-router 'proto tcp and port 443' -A srcip,dstip
+nfdump -r /var/nfdump/edge-router -A srcip,dstip 'proto tcp and port 443'
 ```
 
 `nfexpire` maintains a bounded archive by removing expired files according to
@@ -472,8 +568,33 @@ templates. A configured sampling rate can be supplied when an exporter does
 not provide one. Packet and byte counters are scaled by the sampling rate;
 the number of flow records is not, because it cannot be reliably inferred.
 
-Cisco NSEL and NEL records are supported through NetFlow v9. Junos NAT event
-logging support is optional and requires `--enable-jnat` at build time.
+Cisco NSEL and NEL records are supported through NetFlow v9. Nokia CGNAT
+IPFIX records, including the NAT subscriber string, are decoded as well.
+Junos NAT event logging support is optional and requires `--enable-jnat` at
+build time.
+
+## Payload analysis
+
+Flows can carry the first payload bytes of a connection, recorded by
+`nfpcapd -o payload` or exported in IPFIX `dataLinkFrameSection`. nfdump
+decodes this payload on demand for filters, statistics, and output:
+
+| Filter | Matches |
+| --- | --- |
+| `payload content 'string'`, `payload regex 'regex'` | Raw payload content; regex requires PCRE2. |
+| `payload dns name <name>`, `payload dns address <ip>` | DNS queries and answers. |
+| `payload tls version <ver>`, `payload tls sni <name>` | TLS version and server name indication. |
+| `payload ja3 <md5>`, `payload ja4 <fingerprint>` | JA3 and JA4 TLS fingerprints. |
+| `payload ja3 defined`, `payload ja4 defined` | Any flow with a valid TLS handshake. |
+
+For example, list the most frequent JA4 client fingerprints of TLS flows:
+
+```sh
+nfdump -r /var/nfdump/sensor -s ja4 'payload ja4 defined'
+```
+
+JA4 support requires `--enable-ja4`; check the JA4 license terms before you
+enable it. See `nfdump(1)` for all payload filters.
 
 ## Data enrichment
 
@@ -502,7 +623,7 @@ nfdump -r /path/to/flows -H "$PWD/tordb.nf" -o 'fmt:%ts %sa %stor %da %dtor'
 
 For persistent use, install the generated files at a suitable local location
 and configure `geodb.path` and `tordb.path` in `nfdump.conf`; `-G` and `-H`
-select them for an individual invocation. You can temporarily disable a configured DB, with `-G none` or `-H none`.  Both update scripts now create a flat cache file along the DB file to speed up loading. 
+select them for an individual invocation. You can temporarily disable a configured DB, with `-G none` or `-H none`.  Both update scripts now create a flat cache file along the DB file to speed up loading.
 
 ## Documentation
 
@@ -512,7 +633,7 @@ Useful project documentation includes:
 - [nffile V3 format definitions](src/libnffile/nffileV3/nffileV3.h)
 - [Manual pages](man)
 
-## Reporting beta issues
+## Reporting issues
 
 Please report reproducible issues with the commands used, the relevant
 configuration (with secrets removed), exporter type and version, platform,
@@ -531,7 +652,7 @@ encryption, and the core limit in use.
   Note: nfdump-1.8.x may run with NfSen, but is **untested** so far.
 
 For usage details, read the installed manual page or run a program with `-h`.
-Please report bugs with the information requested above. 
+Please report bugs with the information requested above.
 
 ## Sponsorship
 

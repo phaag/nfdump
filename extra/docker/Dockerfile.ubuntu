@@ -1,16 +1,15 @@
 #
 # Example Ubuntu Dockerfile
 #
-# Builds nfdump from a git ref (branch or tag) rather than a numbered
-# release archive, so this keeps working during the 1.8.x beta period
-# before a "v1.8.0" release tag exists. Once 1.8.0 is tagged, you can
-# point NFDUMP_REF at that tag instead - a git ref works for either case.
+# Builds nfdump from a git ref: by default the v1.8.1 release tag. Set
+# NFDUMP_REF to another tag or to the master branch to build a different
+# version, e.g. docker build --build-arg NFDUMP_REF=master .
 #
 
 # Pull base image.
 FROM ubuntu:latest
 
-ARG NFDUMP_REF=devel_1.8.x
+ARG NFDUMP_REF=v1.8.1
 
 # Expose netflow port
 EXPOSE 9995/udp

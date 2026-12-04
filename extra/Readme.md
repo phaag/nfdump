@@ -18,6 +18,5 @@ Feel free to send updates/patches if something does not work.
 - `flowgraph.gnuplot` - example gnuplot script for `nfdump -g` output.
   Still matches the current CSV column layout. 
 - `nfdump.spec` - example RPM spec file.
-- `docker/` - example Dockerfiles. Build from a git ref (branch or tag)
-  rather than a numbered release tarball, since a "v1.8.0" tag does not
-  exist yet during the beta period.
+- `docker/` - example Dockerfiles. They build the `v1.8.1` release tag by
+  default; set the build argument `NFDUMP_REF` to build another tag or branch.
