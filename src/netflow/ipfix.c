@@ -282,6 +282,17 @@ int Init_IPFIX(int verbose, int32_t sampling, char *extensionList) {
 
     defaultSampling = sampling;
 
+    // the linear search returns the first match - each element ID must be unique
+    for (int i = LINEAR_MARKER; i < maxMapEntries && ipfixTranslationMap[i].name != NULL; i++) {
+        for (int j = i + 1; j < maxMapEntries && ipfixTranslationMap[j].name != NULL; j++) {
+            if (ipfixTranslationMap[i].id == ipfixTranslationMap[j].id) {
+                LogError("Init IPFIX: duplicate element ID %u: '%s' and '%s'", ipfixTranslationMap[i].id, ipfixTranslationMap[i].name,
+                         ipfixTranslationMap[j].name);
+                return 0;
+            }
+        }
+    }
+
     if (extensionList) {
         // Disable all extensions
         for (int i = 0; i < MAXEXTENSIONS; i++) {

@@ -826,7 +826,7 @@ static char *stringEXnokiaNat(char *streamPtr, uint8_t *extensionRecord) {
     EXnokiaNat_t *nokiaNat = (EXnokiaNat_t *)extensionRecord;
 
     AddElementU32("inServiceID", nokiaNat->inServiceID);
-    AddElementU32("inServiceID", nokiaNat->outServiceID);
+    AddElementU32("outServiceID", nokiaNat->outServiceID);
 
     return streamPtr;
 }  // End of String_inServiceID
