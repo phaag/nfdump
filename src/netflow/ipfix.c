@@ -225,7 +225,7 @@ static const struct ipfixTranslationMap_s {
     // Nokia
     AppendElement(NOKIA_InsideServiceId, SIZEinServiceID, MOVE_NUMBER, EXnokiaNatID, OFFinServiceID, "Nokia inside service ID"),
     AppendElement(NOKIA_OutsideServiceId, SIZEoutServiceID, MOVE_NUMBER, EXnokiaNatID, OFFoutServiceID, "Nokia outside service ID"),
-    AppendElement(NOKIA_NatSubString, SIZEnatSubString, MOVE_BYTES, EXnokiaNatStringID, OFFnatSubString, "Nokia nat substring"),
+    AppendElement(NOKIA_NatSubString, VARLENGTH, MOVE_BYTES, EXnokiaNatStringID, 0, "Nokia nat substring"),
 
     // last element in ipfix translation map
     AppendElement(0, 0, NOP, 0, 0, NULL),

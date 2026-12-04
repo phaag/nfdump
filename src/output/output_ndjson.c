@@ -832,11 +832,9 @@ static char *stringEXnokiaNat(char *streamPtr, uint8_t *extensionRecord) {
 }  // End of String_inServiceID
 
 static char *stringEXnokiaNatString(char *streamPtr, uint8_t *extensionRecord) {
-    // natSubString is a fixed 4-byte field with no guaranteed NUL terminator -
-    // copy into a bounded, terminated buffer before treating it as a C string.
-    char natString[EXnokiaNatStringSize + 1];
-    memcpy(natString, extensionRecord, EXnokiaNatStringSize);
-    natString[EXnokiaNatStringSize] = '\0';
+    // var length nat string - copy into a bounded, NUL terminated buffer
+    char natString[NATSTRINGMAX + 1];
+    NatSubString(natString, extensionRecord);
 
     AddElementStringEsc("natString", natString);
 

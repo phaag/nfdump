@@ -54,6 +54,11 @@ void PrintSafeString(FILE *stream, const char *s);
 
 char *FixedString(char *buff, const char *s, size_t len);
 
+// max printed length of the Nokia nat string - buff of NatSubString() holds NATSTRINGMAX + 1 bytes
+#define NATSTRINGMAX 128
+
+char *NatSubString(char *buff, const void *extension);
+
 /*
  * Advance a fixed-size format-buffer cursor by an snprintf() result, without
  * ever moving past the space that was actually available.

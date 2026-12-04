@@ -216,3 +216,15 @@ char *FixedString(char *buff, const char *s, size_t len) {
     return buff;
 
 }  // End of FixedString
+
+/*
+ * Copy the var length Nokia nat string of an EXnokiaNatString extension into buff of
+ * NATSTRINGMAX + 1 bytes. The string ends at the first NUL - the exporter pads it with NULs
+ * to 8 bytes - at its length or at NATSTRINGMAX bytes. Returns buff.
+ */
+char *NatSubString(char *buff, const void *extension) {
+    const EXnokiaNatString_t *natString = (const EXnokiaNatString_t *)extension;
+    uint32_t len = natString->length < NATSTRINGMAX ? natString->length : NATSTRINGMAX;
+    return FixedString(buff, natString->natSubString, len);
+
+}  // End of NatSubString

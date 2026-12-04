@@ -195,7 +195,7 @@ static const uint16_t v3MinLength[MAXV3EXTENSIONS] = {
     [EX3layer2ID] = V3LEN(EX3layer2_t),
     [EX3flowIdID] = V3LEN(EX3flowId_t),
     [EX3nokiaNatID] = V3LEN(EX3nokiaNat_t),
-    [EX3nokiaNatStringID] = V3LEN(EX3nokiaNatString_t),
+    [EX3nokiaNatStringID] = sizeof(elementHeader_t),
     [EX3ipInfoID] = V3LEN(EX3ipInfo_t),
 };
 
@@ -834,8 +834,9 @@ static uint8_t *ConvertRecordV3toV4(uint8_t *out, const uint8_t *outEnd, recordH
                     case EXnbarAppID:
                     case EXinPayloadID:
                     case EXoutPayloadID:
-                    case EXpacketFrameID: {
-                        // V3 var length data: application ID, payload or inmon frame - length from the element
+                    case EXpacketFrameID:
+                    case EXnokiaNatStringID: {
+                        // V3 var length data: application ID, payload, inmon frame or nat string - length from the element
                         uint32_t extSize = CopyVarExtension((uint8_t *)h + nextOffset, edata, eh->length - sizeof(elementHeader_t));
                         nextOffset += extSize;
                         h->size += extSize;
@@ -920,13 +921,6 @@ static uint8_t *ConvertRecordV3toV4(uint8_t *out, const uint8_t *outEnd, recordH
                         nn->align = 0;
                         nextOffset += sizeof(*nn);
                         h->size += sizeof(*nn);
-                        break;
-                    }
-                    case EXnokiaNatStringID: {
-                        EXnokiaNatString_t *ns = (EXnokiaNatString_t *)((uint8_t *)h + nextOffset);
-                        memcpy(ns->natSubString, ((EX3nokiaNatString_t *)edata)->natSubString, sizeof(ns->natSubString));
-                        nextOffset += sizeof(*ns);
-                        h->size += sizeof(*ns);
                         break;
                     }
                     case EXipInfoID: {

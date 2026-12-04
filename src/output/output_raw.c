@@ -913,11 +913,9 @@ static void stringsEXnokiaNat(FILE *stream, uint8_t *extensionRecord) {
 }  // End of stringsEXnokiaNat
 
 static void stringsEXnokiaNatString(FILE *stream, uint8_t *extensionRecord) {
-    // natSubString is a fixed 4-byte field with no guaranteed NUL terminator -
-    // copy into a bounded, terminated buffer before treating it as a C string.
-    char natString[EXnokiaNatStringSize + 1];
-    memcpy(natString, extensionRecord, EXnokiaNatStringSize);
-    natString[EXnokiaNatStringSize] = '\0';
+    // var length nat string - copy into a bounded, NUL terminated buffer
+    char natString[NATSTRINGMAX + 1];
+    NatSubString(natString, extensionRecord);
     fprintf(stream, "  nat String   = ");
     PrintSafeString(stream, natString);
     fputc('\n', stream);

@@ -663,12 +663,14 @@ typedef struct EXnokiaNat_s {
 } EXnokiaNat_t;
 #define EXnokiaNatSize sizeof(EXnokiaNat_t)
 
+// Nokia aluNatSubString - var length string, 8 byte aligned and NUL padded by the exporter
 typedef struct EXnokiaNatString_s {
+    uint32_t length;
     char natSubString[4];
 #define OFFnatSubString offsetof(EXnokiaNatString_t, natSubString)
-#define SIZEnatSubString MemberSize(EXnokiaNatString_t, natSubString)
+#define SIZEnatSubString VARLENGTH
 } EXnokiaNatString_t;
-#define EXnokiaNatStringSize sizeof(EXnokiaNatString_t)
+#define EXnokiaNatStringSize VARLENGTH
 
 typedef struct EXipInfo_s {
 #define flagMF 0x20
