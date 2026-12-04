@@ -561,6 +561,26 @@ entry alongside the usual binaries. The directory `extra/examples/` contains
 small examples in C (replaces old nfreader) , Python, Rust, Go, and Lua and a corresponding README file
 to build and run them.
 
+### Go programs: go-nfdump
+
+For Go there are two options:
+
+- [go-nfdump](https://github.com/phaag/go-nfdump) is a native Go module that
+  reads nfdump files without the C library: no cgo, no C compiler, and no
+  nfdump installation is needed on the build or target host, which keeps
+  cross-compiling and static binaries simple. Since v0.0.9 it reads
+  nfdump 1.8.x V3 files as well as 1.7.x V2 files, through the same `Walk`
+  API, with all compression codecs. It does not yet read encrypted files
+  (`-K`). The most common record fields have native accessors; all other
+  record extensions, such as payload, are available as raw extension data.
+- The Go example in `extra/examples/go` uses the C ABI via cgo. Use this
+  approach if you need to read encrypted files, and if you can build against
+  an installed nfdump. The C ABI provides a fixed set of common flow, counter,
+  routing, and exporter fields, which grows with later releases.
+
+Existing go-nfdump users should update to v0.0.9 or later before they read
+files written by nfdump 1.8.x.
+
 ## Sampling and event logging
 
 Sampling is normally determined from exporter-provided NetFlow v9/IPFIX option
@@ -643,7 +663,7 @@ encryption, and the core limit in use.
 
 ## Ecosystem and support
 
-- [go-nfdump](https://github.com/phaag/go-nfdump) reads nfdump files from Go.
+- [go-nfdump](https://github.com/phaag/go-nfdump) reads nfdump 1.7.x and 1.8.x files natively from Go; see [Go programs](#go-programs-go-nfdump).
 - [nfinflux](https://github.com/phaag/nfinflux) exports metrics to InfluxDB.
 - [nfexporter](https://github.com/phaag/nfexporter) exports metrics for
   Prometheus-compatible systems.
