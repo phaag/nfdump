@@ -34,6 +34,39 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 echo ""
 echo "── live collection (nfcapd + nfreplay) ──────────────────────────────────"
 
+# IPFIX records with var length fields, which grow the V4 record beyond its uint16_t
+# record size, are rejected by the pipeline - the regular record is stored. nfcapd
+# runs in the foreground, as a daemon logs to syslog.
+BIG_PORT=$(( 49300 + ($$ + 1) % 16000 ))
+BIG_DIR="$WORKDIR/collect-bigrec"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_record_over_64k: python3 not available"
+else
+    mkdir -p "$BIG_DIR"
+    "$NFCAPD_BIN" -p "$BIG_PORT" -4 -w "$BIG_DIR" -P "$BIG_DIR/pidfile" >"$BIG_DIR/nfcapd.log" 2>&1 &
+    BIG_PID=$!
+    if ! wait_start "$BIG_DIR/pidfile"; then
+        kill -TERM "$BIG_PID" 2>/dev/null
+        wait "$BIG_PID" 2>/dev/null
+        skip "collect_record_over_64k: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$BIG_PORT" bigrec >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$BIG_PID" 2>/dev/null
+        wait "$BIG_PID"
+        BIG_RC=$?
+        BIG_FILE=$(ls "$BIG_DIR"/nfcapd.* 2>/dev/null | head -1)
+        if [ "$BIG_RC" -eq 0 ] && [ -n "$BIG_FILE" ] \
+           && [ "$(grep -c 'pipeline runtime error' "$BIG_DIR/nfcapd.log")" -eq 2 ] \
+           && nfdump -v check -r "$BIG_FILE" >/dev/null 2>&1 \
+           && [ "$(nfdump -q -r "$BIG_FILE" -o 'fmt:%pr %sa %da' | wc -l)" -eq 1 ]; then
+            pass "collect_record_over_64k"
+        else
+            fail "collect_record_over_64k"
+        fi
+    fi
+fi
+
 if [ ! -x "$NFREPLAY_BIN" ]; then
     skip "live_collect: nfreplay not available"
     skip "live_collect_ident: nfreplay not available"

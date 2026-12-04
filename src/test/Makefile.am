@@ -68,7 +68,7 @@ EXTRA_DIST = testsetup.sh \
              test_prepare.sh test_nfdump.sh test_collect.sh test_memck.sh test_nfanon.sh \
              test_append.sh test_nfcapd.sh test_crypto_nfcapd.sh test_maxmind.sh test_nfexpire.sh test_nfmeta.sh test_timefilter.sh \
              test_compress_lzo.sh test_compress_lz4.sh test_compress_bz2.sh test_compress_zstd.sh test_sfcapd.sh \
-             sflowgen.c
+             sflowgen.c ipfixgen.py
 EXTRA_DIST += ref_raw.txt ref_tstart_sort.txt ref_descending_sort.txt ref_bytes_sort.txt
 CLEANFILES = $(check_PROGRAMS) test.flows.nf dummy_flows.nf *.gch
 

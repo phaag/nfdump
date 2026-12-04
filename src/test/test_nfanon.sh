@@ -101,6 +101,78 @@ else
     fail "nfanon_removes_bloom_metadata"
 fi
 
+# corrupt_flow_block <in> <out> - corrupt the first V4 record with extensions in each
+# uncompressed flow block: its first extension offset points beyond the record, so
+# the block fails validation. The block checksum is cleared. Requires python3.
+corrupt_flow_block() {
+    python3 - "$1" "$2" <<'PYEOF'
+import struct, sys
+data = bytearray(open(sys.argv[1], 'rb').read())
+BLK_HDR, FLOW_HDR, REC_HDR = 24, 56, 24
+hits, pos = 0, 0
+while pos + FLOW_HDR + REC_HDR <= len(data):
+    btype, disc, raw, comp, enc, csum = struct.unpack_from('<IIIHHQ', data, pos)
+    if btype == 1 and comp == 1 and enc == 0 and disc == raw and FLOW_HDR < raw <= len(data) - pos:
+        numRecords = struct.unpack_from('<I', data, pos + BLK_HDR)[0]
+        rec, end = pos + FLOW_HDR, pos + raw
+        for i in range(numRecords):
+            if rec + REC_HDR > end: break
+            rtype, rsize, numExt = struct.unpack_from('<HHH', data, rec)
+            if rsize < 4 or rec + rsize > end: break
+            if rtype == 16 and numExt and rsize >= REC_HDR + 2 * numExt:
+                struct.pack_into('<H', data, rec + REC_HDR, 0xfff0)
+                struct.pack_into('<Q', data, pos + 16, 0)
+                hits += 1
+                break
+            rec += rsize
+        pos += raw
+        continue
+    pos += 8
+open(sys.argv[2], 'wb').write(data)
+sys.exit(0 if hits else 1)
+PYEOF
+}
+
+# A corrupt flow block is skipped and counted as read error: nfanon processes the
+# remaining files, but exits with an error and never replaces an original file by
+# an incomplete anonymized file.
+corrupt_input="$WORKDIR/nfanon-corrupt-input"
+if command -v python3 >/dev/null 2>&1 \
+   && mkdir "$corrupt_input" \
+   && corrupt_flow_block dummy_flows.nf "$corrupt_input/flows-a.nf"; then
+    cp dummy_flows.nf "$corrupt_input/flows-b.nf"
+    cp "$corrupt_input/flows-a.nf" "$WORKDIR/corrupt-orig.nf"
+
+    # in place: the corrupt file remains untouched, the good file is anonymized
+    if ! "$NFANON_BIN" -A abcdefghijklmnopqrstuvwxyz012345 -r "$corrupt_input" >"$WORKDIR/nfanon-corrupt.log" 2>&1 \
+       && grep -q 'Corrupt flow block' "$WORKDIR/nfanon-corrupt.log" \
+       && cmp -s "$corrupt_input/flows-a.nf" "$WORKDIR/corrupt-orig.nf" \
+       && ! cmp -s "$corrupt_input/flows-b.nf" dummy_flows.nf \
+       && "$NFDUMP_BIN" -v check -r "$corrupt_input/flows-b.nf" >/dev/null 2>&1 \
+       && [ ! -e "$corrupt_input/flows-a.nf-tmp" ] \
+       && [ ! -e "$corrupt_input/flows-b.nf-tmp" ]; then
+        pass "nfanon_corrupt_block_inplace"
+    else
+        fail "nfanon_corrupt_block_inplace"
+    fi
+
+    # -w: the output holds all records of the good file and is valid
+    cp dummy_flows.nf "$corrupt_input/flows-b.nf"
+    if ! "$NFANON_BIN" -A abcdefghijklmnopqrstuvwxyz012345 \
+              -r "$corrupt_input" -w "$WORKDIR/anon-corrupt.nf" >/dev/null 2>&1 \
+       && "$NFDUMP_BIN" -v check -r "$WORKDIR/anon-corrupt.nf" >/dev/null 2>&1 \
+       && "$NFDUMP_BIN" -q -r dummy_flows.nf -o raw >"$WORKDIR/corrupt-ref.raw" \
+       && "$NFDUMP_BIN" -q -r "$WORKDIR/anon-corrupt.nf" -o raw >"$WORKDIR/anon-corrupt.raw" \
+       && [ "$(wc -l < "$WORKDIR/anon-corrupt.raw")" -eq "$(wc -l < "$WORKDIR/corrupt-ref.raw")" ]; then
+        pass "nfanon_corrupt_block_w"
+    else
+        fail "nfanon_corrupt_block_w"
+    fi
+else
+    skip "nfanon_corrupt_block_inplace: python3 not available or no flow block to corrupt"
+    skip "nfanon_corrupt_block_w: python3 not available or no flow block to corrupt"
+fi
+
 # -K (backend file encryption) requires nfanon and nfdump both built with
 # libsodium; detected the same way as test_crypto_nfcapd.sh, via 'CRYPTO' in
 # their -V output. Without it, -K is rejected at option-parsing time, so
