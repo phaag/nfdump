@@ -259,7 +259,7 @@ int main(int argc, char *argv[]) {
     limitCores = 0;
 
     int c = 0;
-    while ((c = getopt(argc, argv, "b:B:C:dDe:F:g:hH:I:i:K::k::m:o:p:P:r:s:S:t:u:v:Vw:W:x:z::")) != EOF) {
+    while ((c = getopt(argc, argv, "B:C:dDe:F:g:hH:I:i:K::k::m:o:p:P:r:s:S:t:u:v:Vw:W:x:z::")) != EOF) {
         switch (c) {
             case 'h':
                 usage(argv[0]);
