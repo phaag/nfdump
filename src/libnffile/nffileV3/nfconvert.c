@@ -153,6 +153,62 @@ static const uint8_t mapV3toV4[MAXV3EXTENSIONS] = {
     [EX3ipInfoID] = EXipInfoID,                  // 42 → 39
 };
 
+// Minimum element length (header + V3 data read by the conversion) of each converted V3
+// extension. Var length extensions need the header only.
+#define V3LEN(s) (sizeof(elementHeader_t) + sizeof(s))
+static const uint16_t v3MinLength[MAXV3EXTENSIONS] = {
+    [EX3genericFlowID] = V3LEN(EX3genericFlow_t),
+    [EX3ipv4FlowID] = V3LEN(EX3ipv4Flow_t),
+    [EX3ipv6FlowID] = V3LEN(EX3ipv6Flow_t),
+    [EX3flowMiscID] = V3LEN(EX3flowMisc_t),
+    [EX3cntFlowID] = V3LEN(EX3cntFlow_t),
+    [EX3vLanID] = V3LEN(EX3vLan_t),
+    [EX3asRoutingID] = V3LEN(EX3asRouting_t),
+    [EX3bgpNextHopV4ID] = V3LEN(EX3bgpNextHopV4_t),
+    [EX3bgpNextHopV6ID] = V3LEN(EX3bgpNextHopV6_t),
+    [EX3ipNextHopV4ID] = V3LEN(EX3ipNextHopV4_t),
+    [EX3ipNextHopV6ID] = V3LEN(EX3ipNextHopV6_t),
+    [EX3ipReceivedV4ID] = V3LEN(EX3ipReceivedV4_t),
+    [EX3ipReceivedV6ID] = V3LEN(EX3ipReceivedV6_t),
+    [EX3mplsLabelID] = V3LEN(EX3mplsLabel_t),
+    [EX3macAddrID] = V3LEN(EX3macAddr_t),
+    [EX3asAdjacentID] = V3LEN(EX3asAdjacent_t),
+    [EX3latencyID] = V3LEN(EX3latency_t),
+    [EX3nselCommonID] = V3LEN(EX3nselCommon_t),
+    [EX3natXlateIPv4ID] = V3LEN(EX3natXlateIPv4_t),
+    [EX3natXlateIPv6ID] = V3LEN(EX3natXlateIPv6_t),
+    [EX3natXlatePortID] = V3LEN(EX3natXlatePort_t),
+    [EX3nselAclID] = V3LEN(EX3nselAcl_t),
+    [EX3nselUserID] = V3LEN(EX3nselUser_t),
+    [EX3natCommonID] = V3LEN(EX3natCommon_t),
+    [EX3natPortBlockID] = V3LEN(EX3natPortBlock_t),
+    [EX3nbarAppID] = sizeof(elementHeader_t),
+    [EX3inPayloadID] = sizeof(elementHeader_t),
+    [EX3outPayloadID] = sizeof(elementHeader_t),
+    [EX3tunIPv4ID] = V3LEN(EX3tunIPv4_t),
+    [EX3tunIPv6ID] = V3LEN(EX3tunIPv6_t),
+    [EX3observationID] = V3LEN(EX3observation_t),
+    [EX3inmonMetaID] = V3LEN(EX3inmonMeta_t),
+    [EX3inmonFrameID] = sizeof(elementHeader_t),
+    [EX3vrfID] = V3LEN(EX3vrf_t),
+    [EX3pfinfoID] = V3LEN(EX3pfinfo_t),
+    [EX3layer2ID] = V3LEN(EX3layer2_t),
+    [EX3flowIdID] = V3LEN(EX3flowId_t),
+    [EX3nokiaNatID] = V3LEN(EX3nokiaNat_t),
+    [EX3nokiaNatStringID] = V3LEN(EX3nokiaNatString_t),
+    [EX3ipInfoID] = V3LEN(EX3ipInfo_t),
+};
+
+// Copy var length data into a V4 var length extension (uint32_t length + data),
+// zero the 8 byte alignment padding. Returns the extension size.
+static inline uint32_t CopyVarExtension(uint8_t *ext, const uint8_t *data, uint32_t len) {
+    memcpy(ext, &len, sizeof(uint32_t));
+    memcpy(ext + sizeof(uint32_t), data, len);
+    uint32_t extSize = ALIGN8(sizeof(uint32_t) + len);
+    memset(ext + sizeof(uint32_t) + len, 0, extSize - sizeof(uint32_t) - len);
+    return extSize;
+}  // End of CopyVarExtension
+
 static void freeTables(void) {
     if (exporter_array.entries) {
         free(exporter_array.entries);
@@ -333,6 +389,10 @@ static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
 }  // End of AddV2ExporterInfo
 
 static int AddV2SamplerRecord(sampler_record_V3_t *sampler_record) {
+    if (sampler_record->size < sizeof(sampler_record_V3_t)) {
+        LogError("Corrupt sampler record in %s line %d", __FILE__, __LINE__);
+        return 0;
+    }
     uint16_t sysID = sampler_record->exporter_sysid;
 
     if (sysID >= exporter_array.capacity) {
@@ -423,37 +483,59 @@ static void AppendExporterBlock(nffileV3_t *nffile) {
 
 }  // End of AppendExporterBlock
 
-// Convert a single V3 record to V4 format.  Writes into 'out' buffer.
-// Returns pointer past the end of the written V4 record, or NULL on error.
-static uint8_t *ConvertRecordV3toV4(uint8_t *out, recordHeaderV3_t *v3) {
+// Convert a single V3 record to V4 format.  Writes into 'out' buffer, which ends at 'outEnd'.
+// Returns pointer past the end of the written V4 record, or NULL if the record is corrupt
+// or, with *full set, if the V4 record does not fit into the output buffer.
+static uint8_t *ConvertRecordV3toV4(uint8_t *out, const uint8_t *outEnd, recordHeaderV3_t *v3, int *full) {
     uint8_t *p = (uint8_t *)(v3 + 1);
     uint8_t *end = (uint8_t *)v3 + v3->size;
 
-    // Pass 1: build V4 bitmap
+    // Pass 1: verify the elements, build V4 bitmap and the V4 extension size
     uint64_t bitmap = 0;
     uint64_t mapped = 0;     // V4 extensions with a V3 contributor
     uint32_t numMapped = 0;  // number of V3 contributors
+    uint32_t extSize = 0;    // upper bound of the V4 extension data
 
     // EX3flowMiscID contains both interface + misc → add EXinterfaceID too
     while (p < end) {
         elementHeader_t *eh = (elementHeader_t *)p;
+        // element header and element must be within the record
+        if ((size_t)(end - p) < sizeof(elementHeader_t) || eh->length < sizeof(elementHeader_t) || eh->length > (size_t)(end - p)) return NULL;
         uint16_t id = eh->type;
         if (id < MAXV3EXTENSIONS) {
             uint8_t v4id = mapV3toV4[id];
             if (v4id) {
+                if (eh->length < v3MinLength[id]) return NULL;
                 bitmap |= (1ULL << v4id);
                 mapped |= (1ULL << v4id);
                 numMapped++;
+                // merged or duplicate contributors are counted again - an upper bound
+                uint32_t size = extensionTable[v4id].size;
+                extSize += size == VARLENGTH ? ALIGN8(sizeof(uint32_t) + eh->length - sizeof(elementHeader_t)) : ALIGN8(size);
             }
             // EX3flowMisc also produces EXinterface
-            if (id == EX3flowMiscID) bitmap |= (1ULL << EXinterfaceID);
+            if (id == EX3flowMiscID) {
+                bitmap |= (1ULL << EXinterfaceID);
+                extSize += ALIGN8(EXinterfaceSize);
+            }
             // EX3macAddr produces both in+out
-            if (id == EX3macAddrID) bitmap |= (1ULL << EXoutMacAddrID);
+            if (id == EX3macAddrID) {
+                bitmap |= (1ULL << EXoutMacAddrID);
+                extSize += ALIGN8(EXoutMacAddrSize);
+            }
         }
         p += eh->length;
     }
 
     uint16_t numExt = __builtin_popcountll(bitmap);
+
+    // the V4 record must fit into its uint16_t size and into the output buffer
+    uint32_t maxV4Size = sizeof(recordHeaderV4_t) + ALIGN8(numExt * 2) + extSize;
+    if (maxV4Size > UINT16_MAX) return NULL;
+    if (maxV4Size > (size_t)(outEnd - out)) {
+        *full = 1;
+        return NULL;
+    }
 
     // Build V4 header
     recordHeaderV4_t *h = AddV4Header(out);
@@ -734,7 +816,10 @@ static uint8_t *ConvertRecordV3toV4(uint8_t *out, recordHeaderV3_t *v3) {
                     }
                     case EXnselUserID: {
                         EXnselUser_t *u = (EXnselUser_t *)((uint8_t *)h + nextOffset);
-                        memcpy(u->username, ((EX3nselUser_t *)edata)->username, sizeof(u->username));
+                        // V3 username is shorter than the V4 one - zero the rest
+                        _Static_assert(sizeof(u->username) > sizeof(((EX3nselUser_t *)0)->username), "V4 username shorter than V3");
+                        memset(u->username, 0, sizeof(u->username));
+                        memcpy(u->username, ((EX3nselUser_t *)edata)->username, sizeof(((EX3nselUser_t *)0)->username));
                         nextOffset += sizeof(*u);
                         h->size += sizeof(*u);
                         break;
@@ -746,24 +831,12 @@ static uint8_t *ConvertRecordV3toV4(uint8_t *out, recordHeaderV3_t *v3) {
                         h->size += sizeof(*b);
                         break;
                     }
-                    case EXnbarAppID: {
-                        EXnbarApp_t *n = (EXnbarApp_t *)((uint8_t *)h + nextOffset);
-                        EX3nbarApp_t *n3 = (EX3nbarApp_t *)edata;
-                        uint32_t len = (n3->id[0] << 24) | (n3->id[1] << 16) | (n3->id[2] << 8) | n3->id[3];
-                        n->length = len;
-                        memcpy(n->id, n3->id, len);
-                        uint32_t extSize = sizeof(uint32_t) + len;
-                        nextOffset += extSize;
-                        h->size += extSize;
-                        break;
-                    }
+                    case EXnbarAppID:
                     case EXinPayloadID:
-                    case EXoutPayloadID: {
-                        uint32_t payloadLen = eh->length - sizeof(elementHeader_t);
-                        EXPayload_t *pl = (EXPayload_t *)((uint8_t *)h + nextOffset);
-                        pl->size = payloadLen;
-                        memcpy(pl->payload, edata, payloadLen);
-                        uint32_t extSize = sizeof(uint32_t) + payloadLen;
+                    case EXoutPayloadID:
+                    case EXpacketFrameID: {
+                        // V3 var length data: application ID, payload or inmon frame - length from the element
+                        uint32_t extSize = CopyVarExtension((uint8_t *)h + nextOffset, edata, eh->length - sizeof(elementHeader_t));
                         nextOffset += extSize;
                         h->size += extSize;
                         break;
@@ -807,17 +880,6 @@ static uint8_t *ConvertRecordV3toV4(uint8_t *out, recordHeaderV3_t *v3) {
                         m->align = 0;
                         nextOffset += sizeof(*m);
                         h->size += sizeof(*m);
-                        break;
-                    }
-                    case EXpacketFrameID: {
-                        EXpacketFrame_t *f = (EXpacketFrame_t *)((uint8_t *)h + nextOffset);
-                        EX3inmonFrame_t *f3 = (EX3inmonFrame_t *)edata;
-                        uint32_t len = 4;  // V3 fixed 4 bytes
-                        f->length = len;
-                        memcpy(f->packet, f3->packet, len);
-                        uint32_t extSize = sizeof(uint32_t) + len;
-                        nextOffset += extSize;
-                        h->size += extSize;
                         break;
                     }
                     case EXvrfID: {
@@ -907,29 +969,32 @@ static flowBlockV3_t *convertV2V3(convertCtx_t *ctx, dataBlockV2_t *blockV2, uin
     uint8_t *inPtr = (uint8_t *)blockV2 + sizeof(dataBlockV2_t);
     uint8_t *inEnd = inPtr + blockV2->size;
     uint32_t numRecords = 0;
+    uint32_t corrupt = 0;
+    int full = 0;
 
-    while (inPtr < inEnd) {
+    while (inPtr < inEnd && !full) {
         recordHeader_t *recordHeader = (recordHeader_t *)inPtr;
 
-        if (recordHeader->size < sizeof(recordHeader_t) || inPtr + recordHeader->size > inEnd) break;
+        if ((size_t)(inEnd - inPtr) < sizeof(recordHeader_t) || recordHeader->size < sizeof(recordHeader_t) ||
+            recordHeader->size > (size_t)(inEnd - inPtr))
+            break;
 
         switch (recordHeader->type) {
             case V3Record: {
                 recordHeaderV3_t *v3rec = (recordHeaderV3_t *)inPtr;
-
-                // Worst case: V4 record can be ~2x V3 due to alignment + offset table.
-                // Check conservative bound before converting.
-                size_t maxV4Size = v3rec->size * 2 + 256;
-                if (outPtr + maxV4Size > outEnd) {
-                    // Output block full — should not happen with adequate blockSize
-                    LogError("convertV2V3: output block overflow, skipping remaining records");
+                if (v3rec->size < sizeof(recordHeaderV3_t)) {
+                    corrupt++;
                     break;
                 }
 
-                uint8_t *next = ConvertRecordV3toV4(outPtr, v3rec);
+                uint8_t *next = ConvertRecordV3toV4(outPtr, outEnd, v3rec, &full);
                 if (next) {
                     outPtr = next;
                     numRecords++;
+                } else if (full) {
+                    LogError("convertV2V3: output block full, skip remaining records of the block");
+                } else {
+                    corrupt++;
                 }
             } break;
             case ExporterInfoRecordType:
@@ -948,6 +1013,7 @@ static flowBlockV3_t *convertV2V3(convertCtx_t *ctx, dataBlockV2_t *blockV2, uin
 
         inPtr += recordHeader->size;
     }
+    if (corrupt) LogError("convertV2V3: skipped %u corrupt V3 records", corrupt);
 
     // Finalize block header
     outBlock->rawSize = (uint32_t)(outPtr - (uint8_t *)outBlock);
@@ -1053,13 +1119,17 @@ static int ReadAppendixV2(int fd, fileHeaderV2_t *hdr, stat_record_t *stat_recor
         size_t processed = 0;
         for (uint32_t j = 0; j < block->NumRecords; j++) {
             recordHeader_t *recordHeader = (recordHeader_t *)ptr;
+            // record header and record must be within the block
+            if ((block->size - processed) < sizeof(recordHeader_t) || recordHeader->size < sizeof(recordHeader_t) ||
+                recordHeader->size > (block->size - processed))
+                break;
             uint8_t *data = ptr + sizeof(recordHeader_t);
             uint16_t dataSize = recordHeader->size - sizeof(recordHeader_t);
 
             switch (recordHeader->type) {
                 case TYPE_IDENT:
-                    if (*ident) free(*ident);
                     if (dataSize < IDENTLEN) {
+                        if (*ident) free(*ident);
                         *ident = strndup((char *)data, dataSize);
                     }
                     break;
