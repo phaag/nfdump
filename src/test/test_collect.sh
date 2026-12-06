@@ -36,14 +36,15 @@ echo "── live collection (nfcapd + nfreplay) ──────────�
 
 # IPFIX records with var length fields, which grow the V4 record beyond its uint16_t
 # record size, are rejected by the pipeline - the regular record is stored. nfcapd
-# runs in the foreground, as a daemon logs to syslog.
+# runs in the foreground, as a daemon logs to syslog. -B auto: the default UDP receive
+# buffer of some systems (OpenBSD: 41600 bytes) drops the near 64k datagrams.
 BIG_PORT=$(( 49300 + ($$ + 1) % 16000 ))
 BIG_DIR="$WORKDIR/collect-bigrec"
 if ! command -v python3 >/dev/null 2>&1; then
     skip "collect_record_over_64k: python3 not available"
 else
     mkdir -p "$BIG_DIR"
-    "$NFCAPD_BIN" -p "$BIG_PORT" -4 -w "$BIG_DIR" -P "$BIG_DIR/pidfile" >"$BIG_DIR/nfcapd.log" 2>&1 &
+    "$NFCAPD_BIN" -B auto -p "$BIG_PORT" -4 -w "$BIG_DIR" -P "$BIG_DIR/pidfile" >"$BIG_DIR/nfcapd.log" 2>&1 &
     BIG_PID=$!
     if ! wait_start "$BIG_DIR/pidfile"; then
         kill -TERM "$BIG_PID" 2>/dev/null
