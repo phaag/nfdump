@@ -13,3 +13,6 @@ endif
 if BUILD_NFPCAPD
 dist_man_MANS += nfpcapd.1
 endif
+
+# conditional man pages - always include them in the distribution
+EXTRA_DIST = ft2nfdump.1 nfprofile.1 nfpcapd.1

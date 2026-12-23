@@ -1,5 +1,5 @@
 Name:		nfdump
-Version:	1.7.10
+Version:	1.7.11
 Release:	%mkrel 0
 Summary:	NetFlow collecting and processing tools
 License:	BSD
@@ -47,6 +47,10 @@ rm -rf $RPM_BUILD_ROOT
 %{_mandir}/man1/*
 
 %changelog
+* Wed Dec 23 2026 Peter Haag <peter@people.ops-trust.net>
+- Version 1.7.11 - final release of the 1.7.x series
+- Security fixes (GHSA-68qf-3r5m-mmqg, GHSA-x3v8-5cv7-273c, GHSA-r3px-gc3q-hvgr) and code hardening
+
 * Mon Sep 07 2026 Peter Haag <peter@people.ops-trust.net>
 - Version 1.7.10
 - Fix bidirectional flow (-b/-B) aggregation broken by gcc -O3 builds (#690)

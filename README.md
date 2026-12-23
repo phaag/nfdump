@@ -4,8 +4,8 @@
 
 **nfdump** is a powerful suite of tools for collecting, processing, and analyzing NetFlow, IPFIX, and sFlow data from network devices. It supports advanced [filtering](https://gist.github.com/phaag/06369bed7f39f97e1de51b1b0f5bc29a#file-cheatsheet-md), aggregation, and enrichment (geolocation, AS, Tor) of flow data with a focus on efficiency, flexibility, and extensibility.
 
-> [!TIP]
-> **Try new release:** nfdump 1.8.1. See new [1.8.1](https://github.com/phaag/nfdump/tree/1.8.x) branch. Give the new branch a try and let me know whether it works for you.
+> [!IMPORTANT]
+> **nfdump 1.7.11 is the final release of the 1.7.x series.** 1.7.x is no longer under development and receives no further updates. Please switch to the new [nfdump 1.8.x](https://github.com/phaag/nfdump) release on the master branch.
 
 ---
 
@@ -39,13 +39,13 @@
 - Flexible output formats (text, CSV, JSON, and user-defined).
 - Optionally integrates GeoDB (geolookup/Maxmind) and TorDB (torlookup) databases.
 - Companion tools for extending functionality and integration with monitoring stacks.
-- Actively maintained and compatible with [NfSen](https://github.com/phaag/nfsen).
+- Compatible with [NfSen](https://github.com/phaag/nfsen).
 
 ---
 
 ## Compatibility
 
-- nfdump-1.7.x (codename “unicorn”) is the current release series.
+- nfdump-1.7.x (codename “unicorn”) is superseded by nfdump-1.8.x. 1.7.11 is the final 1.7.x release.
 - Fully compatible with files created by nfdump-1.6.18 or newer.
 - Legacy flow files from earlier versions may lack certain fields. Use nfdump-1.6.17 to update such records where necessary.
 - To convert old files to the new format:
@@ -200,7 +200,7 @@ nfdump includes several related tools for extended workflows:
   NetFlow collector daemon. Collects NetFlow version v1/v5/v7/v9 and IPFIX streams from one or more exporters and stores the flow record data in nfdump binary files.
 
 - **sfcapd**
-  sFlow collector daemon. Collects sFlow v4/v6 (sflowtool compatible) streams from one or more exporters and stores the flow record data in nfdump binary files.
+  sFlow collector daemon. Collects sFlow v2/v4/v5 (sflowtool compatible) streams from one or more exporters and stores the flow record data in nfdump binary files.
 
 - **nfpcapd**
   Converts live traffic from a host interface or pcap-captured network traffic to NetFlow records. Stores the flow record data in nfdump binary files or forwards a data stream to a running `nfcapd` collector on another host.
@@ -232,8 +232,6 @@ nfdump includes several related tools for extended workflows:
   Converts flow-tools format to nfdump format. (optionally built)
 
 - **nfprofile** and **nftrack**
-
-
   Programs required by NfSen. `nfprofile` filters and organizes flows by profile, and `nftrack` provides port tracking for the PortTracker plugin.
 
 - **nfreader**

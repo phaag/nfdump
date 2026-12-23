@@ -1,5 +1,5 @@
 #!/bin/sh
-#  Copyright (c) 2023-2024, Peter Haag
+#  Copyright (c) 2023-2026, Peter Haag
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -51,7 +51,7 @@ if [ -d ../../.git ]; then
 else
   # no git directory - most likely release - zip or tarball
   hash="release"
-  date="Mon Sep  7 17:39:23 CEST 2026"
+  date="Wed Dec 23 11:22:03 CET 2026"
 fi
 
 echo \#ifndef __VCS_TRACK_H__ >$f

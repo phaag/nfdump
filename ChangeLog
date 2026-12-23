@@ -1,4 +1,36 @@
-- 93378b4e 2026-09-07  (HEAD -> master, origin/master, origin/HEAD) Fix bidirectional flow (-b/-B) aggregation broken by gcc -O3 (#690)
+- 034caeb7 2026-12-04  (HEAD -> master, origin/master, origin/HEAD) Update Readme - New release 1.8.1
+- 6d92db80 2026-12-02  Fix record header read beyond the data block in PreProcessBlock()
+- b6882c45 2026-12-02  Fix 1 byte over-read in DNS decoder read_domain()
+- 96c8e3c8 2026-12-02  Fix DNS decoding of TCP payloads shorter than 2 bytes
+- 65caafee 2026-12-02  Fix unterminated ip_fragment string in json/ndjson output
+- 30ac3d0b 2026-12-02  Fix conversion of crafted nfdump 1.6.x files - ConvertBlockType2(): check record header and sum of record sizes, stop if the   converted records exceed the block - ConvertRecordV2(): skip records smaller than their extension map describes
+- 1368cb4a 2026-11-30  Fix decompression and compression of crafted nfdump files - Decompress into the buffer size minus the block header - a crafted block   overflowed the buffer by 12 bytes - BZ2: stop on a truncated stream or full buffer instead of looping endlessly - Compression (nfdump -J, nfanon): same buffer size fix, check the LZO worst case   before compressing - a crafted block overflowed the heap
+- 25e8e4df 2026-11-30  Fix nfpcapd use-after-free with fragmented IP-in-IP
+- d73cd591 2026-11-30  Code hardening: Fix decoder over-reads found by fuzzing
+- ba1a62f2 2026-11-30  Code hardening: - nfpcapd: limit the payload stored per flow to MAX_FLOW_PAYLOAD (4096).   A reassembled datagram up to 64k with -o payload wrapped the uint16_t   record size and aborted nfpcapd (assert) or wrote a corrupt record - nfanon: validate all records of a block with VerifyV3Record() before   anonymizing them in place. A corrupt block, e.g. written by an older   nfcapd, is skipped and not written, instead of exiting with 255
+- 5a040d8e 2026-11-30  Security patch for GHSA-r3px-gc3q-hvgr: Fix nfpcapd IP fragment reassembly
+- 59259cb6 2026-11-30  Security patch for GHSA-x3v8-5cv7-273c: overflow and injection of remote strings in output
+- 8221f2b0 2026-11-29  Collectors: limit the log rate to protect syslog/journal
+- f7d43ac3 2026-11-27  Remove a template, if its ID is redefined by an unsupported template.
+- 2fa02b66 2026-11-27  IPFIX: reject option templates with variable length fields with proper reason
+- bdb92387 2026-11-27  Hardening: skip stack only elements with unsupported length
+- 9b930f75 2026-11-27  Hardening: reject records exceeding the uint16_t record size. SequencerRun() now rejects such records.
+- dd7c17fa 2026-11-27  Security hardening: template field budget for v9/ipfix data templates
+- b945a322 2026-11-27  Security Fix GHSA-68qf-3r5m-mmqg: Fix memory leak in IPFIX template parser
+- 821f3c7c 2026-11-26  nfstat: fix hashing and allocation of keys > 16 bytes (ja3, ja4, ja4s)
+- b539e9b4 2026-11-26  Fix NBAR application ID output and -s nbar statistics - key_hash_func(): mix the key in unsigned space (signed shift UB). - CSV stat output: add missing nbar case, do not print uninitialized buffer.
+- 56103e7c 2026-11-25  Security hardening: sequencer and nfd record handling
+- 5140f99c 2026-11-25  Security hardening: limit exporter, template, field and sampler tables
+- 696b84e8 2026-11-25  Fix endless loop in Process_v9_data() - bug introduced in with c4a2575d ('Fix #516', 2024-03-29). 1.8.x not affected
+- 92338ea3 2026-11-25  Drop nbar template in ipfix, if the app ID is missing, or if name and description are both empty
+- 32b9cbe7 2026-11-25  Security patch: nfdump nfcapd heap out-of-bounds write in Process_nfd via truncated EXgenericFlow extension Additional code hardening - improve record checks
+- 8a00543a 2026-11-25  Fix addgregation mask bug Fix automatic version generation bug
+- c6e2d296 2026-11-25  Security patch: Fix nfdump nfcapd NetFlow v9 NBAR option parser divide-by-zero denial of service Additional hardening: - oversized elements: upper bound chacks in the NBAR and if/vrf writers of both v9 and ipfix.c. - memory leaks: optionTemplate is now freed when a template can't be added, in v9 and IPFIX. - nfdump reader: in nbar.c, GetNbarInfo() now prints names with "%.*s", limited to the stored length.
+- 36dff7c8 2026-11-25  Security patch: Fix sfcapd sFlow exporter table expansion use-after-free. Branch 1.8.x not affected
+- 0aecbc7a 2026-11-22  Fix build issue on OSX27 and fix minor time window issues
+- da169d67 2026-09-19  Fix #691 to handle non IPv4/IPv6 flows properly for record statistics
+- 9e47b47d 2026-09-07  (tag: v1.7.10) Release v1.7.10
+- 93378b4e 2026-09-07  Fix bidirectional flow (-b/-B) aggregation broken by gcc -O3 (#690)
 - f8d8bded 2026-09-06  Update README.md
 - 60020d2e 2026-09-06  Update README.md
 - 94d5f8a8 2026-09-06  (tag: v1.7.9) Release 1.7.9

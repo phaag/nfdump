@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2012-2025, Peter Haag
+ *  Copyright (c) 2012-2026, Peter Haag
  *
  *  Redistribution and use in source and binary forms, with or without
  *  modification, are permitted provided that the following conditions are met:

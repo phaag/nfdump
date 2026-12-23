@@ -10,6 +10,8 @@ regex = sgregex/sgregex.c sgregex/sgregex.h
 digest  = digest/md5.c digest/md5.h digest/sha256.c digest/sha256.h
 maxmind = maxmind/maxmind.c maxmind/maxmind.h maxmind/mmhash.c maxmind/mmhash.h
 tor = tor/tor.c tor/tor.h 
+EXTRA_DIST = dns/license.txt ja4/Readme.md
+
 decode  = dns/codec.c dns/codec.h dns/dns.c dns/dns.h dns/mappings.c dns/mappings.h
 decode += ssl/ssl.c ssl/ssl.h ja3/ja3.c ja3/ja3.h ja4/ja4.c ja4/ja4.h
 
