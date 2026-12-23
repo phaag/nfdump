@@ -165,6 +165,17 @@ book_status_t book_open(const char *flowdir, pid_t pid, book_handle_t **out) {
 void book_close(book_handle_t *book_handle) {
     if (!book_handle) return;
 
+    // A collector releases its claim on a clean shutdown, so the next collector
+    // does not depend on kill(pid, 0) - a zombie, which is not reaped without an
+    // init process (e.g. in a container), still passes that check.
+    if (book_handle->bookkeeper && book_lock(book_handle->fd) == 0) {
+        if (book_handle->bookkeeper->nfcapd_pid == getpid()) {
+            book_handle->bookkeeper->nfcapd_pid = 0;
+            msync(book_handle->bookkeeper, sizeof(bookkeeper_t), MS_SYNC);
+        }
+        book_unlock(book_handle->fd);
+    }
+
     if (book_handle->bookkeeper) munmap(book_handle->bookkeeper, sizeof(bookkeeper_t));
     if (book_handle->fd >= 0) close(book_handle->fd);
     free(book_handle);
