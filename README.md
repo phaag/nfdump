@@ -11,6 +11,9 @@ collector-to-collector forwarding, and richer packet-derived flow decoding. It
 keeps the familiar collection and query workflow while giving operators a
 practical path to higher-volume and more security-conscious deployments.
 1.8.0 was the public beta of this series.
+The 1.7.x series is no longer under development: the
+[1.7.x](https://github.com/phaag/nfdump/tree/1.7.x) branch receives security
+fixes only, released as 1.7.11.x.
 
 > [!IMPORTANT]
 > 1.8.x writes the new nffile V3 format, which nfdump 1.7.x cannot read, and
@@ -317,7 +320,7 @@ Run `./configure --help` for the complete option list. Common feature toggles
 include `--enable-nfpcapd`, `--enable-readpcap`, `--enable-nfprofile`,
 `--enable-ja4`, `--enable-native`, and `--enable-lto`.
 
-As of 1.8.x `./configure` automatically enables building `geolookup` and `torlookup` .
+As of 1.8.x `./configure` automatically enables building `geolookup` and `torlookup`.
 
 | Dependency or data | Enables |
 | --- | --- |
@@ -558,7 +561,7 @@ are read transparently, matching the CLI's own behavior.
 The ABI is plain C, no C++ — so any language with a C FFI can call
 it, and `make install` installs the header and a `pkg-config nfdump`
 entry alongside the usual binaries. The directory `extra/examples/` contains
-small examples in C (replaces old nfreader) , Python, Rust, Go, and Lua and a corresponding README file
+small examples in C (replaces old nfreader), Python, Rust, Go, and Lua and a corresponding README file
 to build and run them.
 
 ### Go programs: go-nfdump

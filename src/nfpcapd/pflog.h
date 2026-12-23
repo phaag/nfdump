@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2026, Peter Haag
+ *  Copyright (c) 2022-2026, Peter Haag
  *  $OpenBSD: if_pflog.h,v 1.29 2021/01/13 09:13:30 mvs Exp $
  *  Copyright 2001 Niels Provos <provos@citi.umich.edu>
  *

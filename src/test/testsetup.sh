@@ -1,7 +1,7 @@
 #!/bin/sh
 #  This file is part of the nfdump project.
 #
-#  Copyright (c) 2023, Peter Haag
+#  Copyright (c) 2023-2026, Peter Haag
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without

@@ -46,13 +46,16 @@ rm -rf $RPM_BUILD_ROOT
 %{_bindir}/*
 %{_libdir}/*
 %{_sysconfdir}/*
+%{_includedir}/nfdump.h
 %{_mandir}/man1/*
+%{_mandir}/man3/*
 %{_mandir}/man5/*
 
 %changelog
-* Fri Dec 04 2026 nfdump
+* Wed Dec 23 2026 nfdump
 - Version 1.8.1: first production release of the 1.8.x series
-  (1.8.0 was the public beta).
+  (1.8.0 was the public beta). Package the public read ABI header
+  (nfdump.h) and its man page nfdump(3).
 
 * Mon Aug 24 2026 nfdump
 - Version 1.8.0: bump for the 1.8.x nffile V3 / TOML-config release.

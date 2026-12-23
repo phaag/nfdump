@@ -1,4 +1,10 @@
-- 6915d9f0 2026-12-04  (HEAD -> 1.8.x, origin/1.8.x) Add regression tests for IPFIX records exceeding 64k and nfanon corrupt blocks
+- 8900bb8a 2026-12-06  (HEAD -> 1.8.x, origin/1.8.x) test_collect.sh: start nfcapd with -B auto - OpenBSD's default UDP buffer drops 64k datagrams
+- 37361d5a 2026-12-04  Update Readme with go-nfdump notes
+- ac30abc4 2026-12-04  Update README and packaging examples for the 1.8.1 release
+- 1775d63c 2026-12-04  Bump version to 1.8.1
+- 82e445be 2026-12-04  CI: trigger workflows on master only - remove devel_1.8.x
+- b0627f12 2026-12-04  nfpcapd: remove unhandled -b option
+- 6915d9f0 2026-12-04  Add regression tests for IPFIX records exceeding 64k and nfanon corrupt blocks
 - b350bbb0 2026-12-04  nfanon: skip corrupt blocks and continue - never replace an original with an incomplete file
 - 2eb78006 2026-12-04  Store the Nokia NAT string variable length instead of fixed 4 bytes
 - 189371af 2026-12-04  Security fix: validate V3 records and bound the V4 output when converting 1.7.x files - fix NBAR length, appendix ident use-after-free

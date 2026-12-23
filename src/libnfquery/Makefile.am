@@ -2,7 +2,7 @@
 BUILT_SOURCES = filter/grammar.h
 AM_YFLAGS = -d
 
-AM_CPPFLAGS = -I$(top_srcdir)/src -I$(top_srcdir)/src/include -I$(top_srcdir)/src/inline -I$(top_srcdir)/src/libnffile
+AM_CPPFLAGS = -I$(top_srcdir)/src -I$(top_srcdir)/src/include -I$(top_srcdir)/src/inline -I$(top_builddir)/src/libnffile -I$(top_srcdir)/src/libnffile
 
 # libnfquery sources
 #
@@ -28,11 +28,13 @@ if ENABLE_JA4
 decode += ja4/ja4s.c
 endif
 
+EXTRA_DIST = dns/license.txt ja4/Readme.md
 
 lib_LTLIBRARIES = libnfquery.la libnffilter.la
 
 libnfquery_la_CPPFLAGS = $(AM_CPPFLAGS) -DNFFILTER_FULL $(PCRE2_CFLAGS)
-libnfquery_la_SOURCES = $(core) $(maxmind) $(tor) $(regex) $(decode) $(digest) ../libnffile/vcs_track.h
+libnfquery_la_SOURCES = $(core) $(maxmind) $(tor) $(regex) $(decode) $(digest)
+nodist_libnfquery_la_SOURCES = ../libnffile/vcs_track.h
 libnfquery_la_LDFLAGS = -release @VERSION@
 libnfquery_la_LIBADD = ../libnffile/libnffile.la $(LIBATOMIC) $(PCRE2_LIBS) $(MATH_LIBS)
 
@@ -42,7 +44,8 @@ libnfquery_la_LIBADD = ../libnffile/libnffile.la $(LIBATOMIC) $(PCRE2_LIBS) $(MA
 # Do not compile nfregex or link PCRE2 here: that would make the advertised
 # dependency boundary ineffective.
 libnffilter_la_CPPFLAGS = $(AM_CPPFLAGS)
-libnffilter_la_SOURCES = $(core) ../libnffile/vcs_track.h
+libnffilter_la_SOURCES = $(core)
+nodist_libnffilter_la_SOURCES = ../libnffile/vcs_track.h
 libnffilter_la_LDFLAGS = -release @VERSION@
 libnffilter_la_LIBADD = ../libnffile/libnffile.la $(LIBATOMIC)
 
