@@ -389,8 +389,21 @@ if command -v perl >/dev/null 2>&1; then
     #     lock - signalling $! would then miss the real process entirely.
     "$NFEXPIRE_BIN" -e "$D9" -s "$((ONE_FILE_BYTES * 500))" -w 50 >"$WORKDIR/9a_holder.log" 2>&1 &
     HOLDER_PID=$!
-    sleep 0.1
-    if kill -STOP "$HOLDER_PID" 2>/dev/null; then
+    # Stop the holder as soon as it has claimed the directory: poll expire_pid
+    # in the book at byte offset 12 (after magic, version and nfcapd_pid, 32 bit
+    # each). A fixed sleep raced a slow holder start on busy CI runners.
+    if perl -e 'my ($f, $pid) = @ARGV;
+            for (1 .. 1000) {
+                if (open(my $h, "<", $f)) {
+                    my $buf;
+                    sysseek($h, 12, 0);
+                    if (sysread($h, $buf, 4) == 4 && unpack("l", $buf) == $pid) {
+                        exit(kill("STOP", $pid) ? 0 : 1);
+                    }
+                }
+                select(undef, undef, undef, 0.005);
+            }
+            exit 1' "$D9/.nfcapd.book" "$HOLDER_PID"; then
         "$NFEXPIRE_BIN" -e "$D9" -s "$((ONE_FILE_BYTES * 500))" -w 50 >"$WORKDIR/9a_waiter.log" 2>&1 &
         WAITER_PID=$!
         sleep 2
@@ -407,7 +420,8 @@ if command -v perl >/dev/null 2>&1; then
             fail "nfexpire_lock_retry_and_succeed: rc=$RC_WAITER retries=$RETRIES holder=$HOLDER_PID"
         fi
     else
-        skip "nfexpire_lock_retry_and_succeed: could not signal holder process"
+        wait "$HOLDER_PID" 2>/dev/null
+        skip "nfexpire_lock_retry_and_succeed: holder did not claim the directory in time"
     fi
 
     # 9b. A pid recorded by a process that has since died (kill -9, before it
