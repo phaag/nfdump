@@ -48,7 +48,7 @@ rm -rf $RPM_BUILD_ROOT
 
 %changelog
 * Wed Dec 23 2026 Peter Haag <peter@people.ops-trust.net>
-- Version 1.7.11 - final release of the 1.7.x series
+- Version 1.7.11 - 1.7.x receives security fixes only from now on (1.7.11.x)
 - Security fixes (GHSA-68qf-3r5m-mmqg, GHSA-x3v8-5cv7-273c, GHSA-r3px-gc3q-hvgr) and code hardening
 
 * Mon Sep 07 2026 Peter Haag <peter@people.ops-trust.net>

@@ -5,7 +5,7 @@
 **nfdump** is a powerful suite of tools for collecting, processing, and analyzing NetFlow, IPFIX, and sFlow data from network devices. It supports advanced [filtering](https://gist.github.com/phaag/06369bed7f39f97e1de51b1b0f5bc29a#file-cheatsheet-md), aggregation, and enrichment (geolocation, AS, Tor) of flow data with a focus on efficiency, flexibility, and extensibility.
 
 > [!IMPORTANT]
-> **nfdump 1.7.11 is the final release of the 1.7.x series.** 1.7.x is no longer under development and receives no further updates. Please switch to the new [nfdump 1.8.x](https://github.com/phaag/nfdump) release on the master branch.
+> **1.7.x is no longer under development.** The [1.7.x](https://github.com/phaag/nfdump/tree/1.7.x) branch receives security fixes only, released as 1.7.11.x. The master branch now carries [nfdump 1.8.x](https://github.com/phaag/nfdump) - please plan your upgrade.
 
 ---
 
@@ -45,7 +45,7 @@
 
 ## Compatibility
 
-- nfdump-1.7.x (codename “unicorn”) is superseded by nfdump-1.8.x. 1.7.11 is the final 1.7.x release.
+- nfdump-1.7.x (codename “unicorn”) is superseded by nfdump-1.8.x. 1.7.x receives security fixes only (1.7.11.x).
 - Fully compatible with files created by nfdump-1.6.18 or newer.
 - Legacy flow files from earlier versions may lack certain fields. Use nfdump-1.6.17 to update such records where necessary.
 - To convert old files to the new format:

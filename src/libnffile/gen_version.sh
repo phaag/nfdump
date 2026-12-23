@@ -30,12 +30,13 @@ echo Creating vcs_track.h
 f="vcs_track.h"
 
 if [ "x$1" != "x" ]; then
-  # encode major.minor.patch as 0xF<major:1><minor:2><patch:2>00 hex digits
-  # e.g. 1.7.6 -> 0xF1070600, 1.7.10 -> 0xF1070A00
+  # encode major.minor.patch[.fix] as 0xF<major:1><minor:2><patch:2><fix:2> hex digits
+  # e.g. 1.7.6 -> 0xF1070600, 1.7.10 -> 0xF1070A00, 1.7.11.1 -> 0xF1070B01
   v_major=$(echo "$1" | cut -d. -f1)
   v_minor=$(echo "$1" | cut -d. -f2)
   v_patch=$(echo "$1" | cut -d. -f3 | sed -e 's/[^0-9].*//')
-  nfdv=$(printf '0xF%01X%02X%02X00' "${v_major:-0}" "${v_minor:-0}" "${v_patch:-0}")
+  v_fix=$(echo "$1" | cut -d. -f4 | sed -e 's/[^0-9].*//')
+  nfdv=$(printf '0xF%01X%02X%02X%02X' "${v_major:-0}" "${v_minor:-0}" "${v_patch:-0}" "${v_fix:-0}")
 fi
 
 if [ -d ../../.git ]; then
