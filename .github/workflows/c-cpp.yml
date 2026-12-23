@@ -24,7 +24,7 @@ env:
 jobs:
     #
     # ----------------------------------------------------------------------
-    # Native Linux / macOS builds
+    # Native Linux builds
     # ----------------------------------------------------------------------
     #
     native:
@@ -67,18 +67,6 @@ jobs:
                       cc: gcc
                       flags: ""
 
-                    - name: macOS ARM64 / Clang
-                      slug: macos-arm64-clang
-                      os: macos-15
-                      cc: clang
-                      flags: "--enable-nfpcapd --enable-ja4 --enable-readpcap"
-
-                    - name: macOS x86_64 / Clang
-                      slug: macos-x64-clang
-                      os: macos-15-intel
-                      cc: clang
-                      flags: "--enable-nfpcapd --enable-ja4 --enable-readpcap"
-
         env:
             CC: ${{ matrix.cc }}
 
@@ -86,11 +74,7 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v5
 
-            #
-            # Linux dependencies
-            #
-            - name: Install dependencies (Linux)
-              if: runner.os == 'Linux'
+            - name: Install dependencies
               run: |
                   sudo apt-get update
                   sudo apt-get install -y \
@@ -110,30 +94,6 @@ jobs:
                     libpcre2-dev \
                     libsodium-dev
 
-            #
-            # macOS dependencies
-            #
-            - name: Install dependencies (macOS)
-              if: runner.os == 'macOS'
-              run: |
-                  brew tap aws/tap
-                  brew trust aws/tap
-
-                  brew install \
-                    autoconf \
-                    automake \
-                    libtool \
-                    pkg-config \
-                    flex \
-                    bison \
-                    lz4 \
-                    zstd \
-                    pcre2 \
-                    libsodium
-
-                  echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
-                  echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
-
             - name: Show build environment
               run: |
                   uname -a
@@ -149,12 +109,7 @@ jobs:
               run: ./configure ${{ matrix.flags }}
 
             - name: Build
-              run: |
-                  if [ "${{ runner.os }}" = "macOS" ]; then
-                    make -j"$(sysctl -n hw.ncpu)"
-                  else
-                    make -j"$(nproc)"
-                  fi
+              run: make -j"$(nproc)"
 
             - name: Run tests
               run: make check VERBOSE=1
