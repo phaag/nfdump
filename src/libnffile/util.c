@@ -276,7 +276,7 @@ static int ParseCompactTime(const char *s, dateTime_t *dateTime) {
 }  // End of ParseCompactTime
 
 static int DateTimeToMsec(const dateTime_t *dateTime, uint64_t *msec) {
-    struct tm when = {
+    const struct tm wallClock = {
         .tm_sec = dateTime->second,
         .tm_min = dateTime->minute,
         .tm_hour = dateTime->hour,
@@ -285,8 +285,17 @@ static int DateTimeToMsec(const dateTime_t *dateTime, uint64_t *msec) {
         .tm_year = dateTime->year - 1900,
         .tm_isdst = -1,
     };
+    struct tm when = wallClock;
     time_t timestamp = mktime(&when);
-    if (timestamp < 0) return 0;
+    if (timestamp < 0) {
+        // A wall-clock time in a DST gap does not exist. glibc and macOS read it
+        // with the offset before the gap; NetBSD fails with tm_isdst -1. Retry as
+        // standard time to get the same timestamp on all systems.
+        when = wallClock;
+        when.tm_isdst = 0;
+        timestamp = mktime(&when);
+        if (timestamp < 0) return 0;
+    }
     *msec = 1000ULL * (uint64_t)timestamp + (uint64_t)dateTime->millis;
     return 1;
 }  // End of DateTimeToMsec
