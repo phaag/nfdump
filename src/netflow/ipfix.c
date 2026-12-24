@@ -1066,7 +1066,7 @@ static void Process_ipfix_template_add(exporter_entry_t *exporter_entry, const u
             }
 
             int index = LookupElement(type, EnterpriseNumber);
-            if (index < 0) {  // not found - enter skip sequence
+            if (index < 0 || inLength == 0) {  // not found or no input data - enter skip sequence
                 if ((EnterpriseNumber == 0) && (type == IPFIX_subTemplateList || type == IPFIX_subTemplateMultiList)) {
                     // Sub-template IEs (RFC 6313) — skip content at runtime
                     *instr = (pipelineInstr_t){.transform = SUBTEMPLATE, .type = type, .inLength = inLength};

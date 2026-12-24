@@ -915,8 +915,8 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
             uint16_t inLength = getVal16(p);
 
             int index = LookupElement(type, EnterpriseNumber);
-            if (index < 0) {
-                // not found - add skip sequence
+            if (index < 0 || inLength == 0) {
+                // not found or no input data - add skip sequence
                 // var length skip cannot be stacked
                 if (inLength != VARLENGTH && prev && prev->transform == SKIP_INPUT && prev->inLength <= UINT16_MAX - inLength) {
                     // compact multiple skip instructions
