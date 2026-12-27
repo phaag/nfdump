@@ -33,6 +33,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -60,6 +61,76 @@
 #include "vcs_track.h"
 
 static _Atomic int blocksInUse;
+
+/*
+ * Block pool: blocks of BLOCK_SIZE_V3 are recycled through a small free list instead
+ * of being returned to malloc(). A reader thread allocates a block for every decoded
+ * data block, a consumer in another thread frees it. Many allocators return such large
+ * chunks to the kernel (glibc trim/mmap thresholds, musl, OpenBSD/NetBSD munmap), and
+ * the next block page faults and gets zeroed pages again. Each block carries a prefix
+ * with its capacity, so FreeDataBlock() knows, whether the block may enter the pool.
+ * The pool keeps at most poolMax idle blocks: online cores, clamped to 4..16.
+ */
+#define BLOCK_POOL_MIN 4
+#define BLOCK_POOL_MAX 16
+#define BLOCK_MAGIC 0x4E46424BU  // 'NFBK'
+
+typedef struct blockPrefix_s {
+    union {
+        struct blockPrefix_s *next;  // free list link while the block is in the pool
+        uint64_t pad;                // 8 bytes on 32 and 64 bit systems
+    } link;
+    uint32_t capacity;  // allocated block size
+    uint32_t magic;     // BLOCK_MAGIC
+} blockPrefix_t;
+// 16 bytes on all systems: the block keeps the malloc() alignment, also on 32 bit CPUs
+_Static_assert(sizeof(blockPrefix_t) == 16, "blockPrefix_t must keep the 16 byte malloc alignment");
+
+static pthread_mutex_t poolLock = PTHREAD_MUTEX_INITIALIZER;
+static blockPrefix_t *poolHead = NULL;
+static uint32_t poolCount = 0;
+static uint32_t poolMax = 0;  // set on first use
+
+static void *blockAlloc(uint32_t capacity) {
+    if (capacity == BLOCK_SIZE_V3) {
+        pthread_mutex_lock(&poolLock);
+        blockPrefix_t *prefix = poolHead;
+        if (prefix) {
+            poolHead = prefix->link.next;
+            poolCount--;
+        }
+        pthread_mutex_unlock(&poolLock);
+        if (prefix) return (void *)(prefix + 1);
+    }
+
+    blockPrefix_t *prefix = malloc(sizeof(blockPrefix_t) + capacity);
+    if (!prefix) return NULL;
+    prefix->capacity = capacity;
+    prefix->magic = BLOCK_MAGIC;
+    return (void *)(prefix + 1);
+}  // End of blockAlloc
+
+static void blockFree(void *block) {
+    blockPrefix_t *prefix = (blockPrefix_t *)block - 1;
+    dbg_assert(prefix->magic == BLOCK_MAGIC);
+
+    if (prefix->capacity == BLOCK_SIZE_V3) {
+        pthread_mutex_lock(&poolLock);
+        if (poolMax == 0) {
+            long cores = sysconf(_SC_NPROCESSORS_ONLN);
+            poolMax = cores < BLOCK_POOL_MIN ? BLOCK_POOL_MIN : (cores > BLOCK_POOL_MAX ? BLOCK_POOL_MAX : (uint32_t)cores);
+        }
+        if (poolCount < poolMax) {
+            prefix->link.next = poolHead;
+            poolHead = prefix;
+            poolCount++;
+            pthread_mutex_unlock(&poolLock);
+            return;
+        }
+        pthread_mutex_unlock(&poolLock);
+    }
+    free(prefix);
+}  // End of blockFree
 
 // defaults - need to be overwritten by Init_nffile
 threadConfig_t threadConfig = {
@@ -183,7 +254,7 @@ int ReportBlocks(void) {
 void *NewGenericDataBlock(uint32_t blockSize, uint32_t blockType, uint32_t headerSize) {
     dbg_printf("Enter %s\n", __func__);
     if (blockSize == 0) blockSize = BLOCK_SIZE_V3;
-    dataBlockV3_t *dataBlock = malloc(blockSize);
+    dataBlockV3_t *dataBlock = blockAlloc(blockSize);
     if (!dataBlock) {
         LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
         return NULL;
@@ -200,7 +271,7 @@ void *NewGenericDataBlock(uint32_t blockSize, uint32_t blockType, uint32_t heade
 dataBlockV3_t *NewDataBlock(uint32_t blockSize) {
     dbg_printf("Enter %s\n", __func__);
     if (blockSize == 0) blockSize = BLOCK_SIZE_V3;
-    dataBlockV3_t *dataBlock = malloc(blockSize);
+    dataBlockV3_t *dataBlock = blockAlloc(blockSize);
     if (!dataBlock) {
         LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
         return NULL;
@@ -217,7 +288,7 @@ dataBlockV3_t *NewDataBlock(uint32_t blockSize) {
 flowBlockV3_t *NewFlowBlock(uint32_t blockSize) {
     dbg_printf("Enter %s\n", __func__);
     if (blockSize == 0) blockSize = BLOCK_SIZE_V3;
-    flowBlockV3_t *flowBlock = malloc(blockSize);
+    flowBlockV3_t *flowBlock = blockAlloc(blockSize);
     if (!flowBlock) {
         LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
         return NULL;
@@ -234,7 +305,7 @@ void FreeDataBlock(void *block) {
     dbg_printf("Enter %s\n", __func__);
 
     if (block) {
-        free(block);
+        blockFree(block);
         atomic_fetch_sub(&blocksInUse, 1);
     }
 }  // End of FreeDataBlock

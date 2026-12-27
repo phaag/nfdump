@@ -454,6 +454,8 @@ dataBlockV3_t *NewDataBlock(uint32_t blockSize);
 
 flowBlockV3_t *NewFlowBlock(uint32_t blockSize);
 
+// Release a block from NewGenericDataBlock(), NewDataBlock() or NewFlowBlock() - never
+// pass other memory. Blocks of BLOCK_SIZE_V3 are kept in a small pool for reuse.
 void FreeDataBlock(void *dataBlock);
 
 int AddBlock(blockListV3_t *blockList, uint32_t type, uint64_t offset, uint32_t diskSize);
