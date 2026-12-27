@@ -42,6 +42,9 @@
 #           dot1q VLAN (243/254) and IPv6 xlate src/dst address (281/282), each with
 #           a distinct value: 101, 202, 303, 404, 2001:db8::aaaa, 2001:db8::bbbb
 #           expected: every value is stored in its own field
+#   zerolen IPFIX and NetFlow v9 template with protocol, tos and src port and zero length
+#           IPv4 src/dst address and in/out interface fields, three records each
+#           expected: 6 flows, without the extensions of the zero length fields
 
 import socket
 import struct
@@ -127,13 +130,18 @@ class V9Exporter:
         time.sleep(0.05)
 
 
+def v9_template_set(tid, fields):
+    # fields: (element id, length)
+    t = struct.pack("!HH", tid, len(fields)) + b"".join(struct.pack("!HH", eid, length) for eid, length in fields)
+    return struct.pack("!HH", 0, SET_HEADER + len(t)) + t
+
+
 def v9map(port):
     exp = V9Exporter(port)
     tid = 300
     fields = [(8, 4), (12, 4), (7, 2), (11, 2), (4, 1), (2, 4), (1, 4), (22, 4), (21, 4),
               (58, 2), (59, 2), (243, 2), (254, 2), (281, 16), (282, 16)]
-    t = struct.pack("!HH", tid, len(fields)) + b"".join(struct.pack("!HH", eid, length) for eid, length in fields)
-    exp.send(struct.pack("!HH", 0, SET_HEADER + len(t)) + t, 1)
+    exp.send(v9_template_set(tid, fields), 1)
     record = socket.inet_aton("10.0.0.1") + socket.inet_aton("10.0.0.2")
     record += struct.pack("!HHBIIII", 1234, 80, 6, 10, 1000, exp.uptime - 5000, exp.uptime - 1000)
     record += struct.pack("!HHHH", 101, 202, 303, 404)
@@ -141,7 +149,20 @@ def v9map(port):
     exp.send(data_set(tid, record), 1)
 
 
-CASES = {"bigrec": lambda port: bigrec(Exporter(port)), "v9map": v9map}
+def zerolen(port):
+    tid = 700
+    # 4 byte records - a data set rest of less than 4 bytes is padding
+    fields = [(4, 1), (5, 1), (7, 2), (8, 0), (12, 0), (10, 0), (14, 0)]
+    records = struct.pack("!BBH", 17, 0, 1234) * 3
+    ipfix = Exporter(port)
+    ipfix.send(template_set(tid, [(eid, length, 0) for eid, length in fields]))
+    ipfix.send(data_set(tid, records), 3)
+    v9 = V9Exporter(port)
+    v9.send(v9_template_set(tid, fields), 1)
+    v9.send(data_set(tid, records), 3)
+
+
+CASES = {"bigrec": lambda port: bigrec(Exporter(port)), "v9map": v9map, "zerolen": zerolen}
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[2] not in CASES:

@@ -1065,6 +1065,12 @@ static void Process_ipfix_template_add(exporter_entry_t *exporter_entry, const u
                 NextElement += 4;
             }
 
+            if (inLength == 0) {
+                // a field without data adds nothing to the record - drop it
+                dbg_printf("Drop zero length element type: %u\n", type);
+                continue;
+            }
+
             int index = LookupElement(type, EnterpriseNumber);
             if (index < 0) {  // not found - enter skip sequence
                 if ((EnterpriseNumber == 0) && (type == IPFIX_subTemplateList || type == IPFIX_subTemplateMultiList)) {

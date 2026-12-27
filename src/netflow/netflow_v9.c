@@ -913,6 +913,11 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
 
             uint16_t type = getVal16(p);
             uint16_t inLength = getVal16(p);
+            if (inLength == 0) {
+                // a field without data adds nothing to the record - drop it
+                dbg_printf("Drop zero length element type: %u\n", type);
+                continue;
+            }
 
             int index = LookupElement(type, EnterpriseNumber);
             if (index < 0) {

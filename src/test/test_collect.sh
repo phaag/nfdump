@@ -102,6 +102,35 @@ else
     fi
 fi
 
+# IPFIX and NetFlow v9 template fields of length 0 carry no data. They must not add
+# their extension to the records: 6 flows, none with an IPv4 address extension.
+ZL_PORT=$(( 49300 + ($$ + 3) % 16000 ))
+ZL_DIR="$WORKDIR/collect-zerolen"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_zero_length_fields: python3 not available"
+else
+    mkdir -p "$ZL_DIR"
+    "$NFCAPD_BIN" -p "$ZL_PORT" -4 -w "$ZL_DIR" -P "$WORKDIR/zerolen.pid" >"$WORKDIR/zerolen.log" 2>&1 &
+    ZL_PID=$!
+    if ! wait_start "$WORKDIR/zerolen.pid"; then
+        kill -TERM "$ZL_PID" 2>/dev/null
+        wait "$ZL_PID" 2>/dev/null
+        skip "collect_zero_length_fields: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$ZL_PORT" zerolen >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$ZL_PID" 2>/dev/null
+        wait "$ZL_PID"
+        ZL_JSON=$(nfdump -R "$ZL_DIR" -o json 2>/dev/null)
+        if [ "$(printf '%s\n' "$ZL_JSON" | grep -c '"proto" : 17,')" -eq 6 ] \
+           && ! printf '%s\n' "$ZL_JSON" | grep -q '"src4_addr"'; then
+            pass "collect_zero_length_fields"
+        else
+            fail "collect_zero_length_fields"
+        fi
+    fi
+fi
+
 if [ ! -x "$NFREPLAY_BIN" ]; then
     skip "live_collect: nfreplay not available"
     skip "live_collect_ident: nfreplay not available"
