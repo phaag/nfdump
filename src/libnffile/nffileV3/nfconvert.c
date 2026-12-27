@@ -76,13 +76,14 @@ typedef struct fileHeaderV2_s {
 typedef stat_record_t statRecordV2_t;
 
 #define MAX_EXPORTERS 65535
-static exporter_table_t exporter_table = {0};
-static struct exporter_array_s {
+// sysID index of the exporters. It points into exporter_table_t.entries and must
+// follow the entries, when the table is expanded.
+typedef struct exporter_array_s {
 #define EXPORTER_BLOCK_SIZE 8
     uint32_t count;
     uint32_t capacity;
     exporter_entry_t **entries;
-} exporter_array = {0};
+} exporter_array_t;
 
 // Context passed to nfreaderV2 thread
 typedef struct convertCtx_s {
@@ -91,6 +92,9 @@ typedef struct convertCtx_s {
     uint8_t compression;  // V2 compression type
     uint32_t blockSize;   // max uncompressed block size
     nffileV3_t *nffile;   // output V3 handle (for processQueue)
+    // exporters of this file - per file, as several V2 files may be converted at the same time
+    exporter_table_t exporter_table;
+    exporter_array_t exporter_array;
 } convertCtx_t;
 
 /*
@@ -209,18 +213,22 @@ static inline uint32_t CopyVarExtension(uint8_t *ext, const uint8_t *data, uint3
     return extSize;
 }  // End of CopyVarExtension
 
-static void freeTables(void) {
-    if (exporter_array.entries) {
-        free(exporter_array.entries);
-        exporter_array = (struct exporter_array_s){0};
+static void freeTables(convertCtx_t *ctx) {
+    free(ctx->exporter_array.entries);
+    ctx->exporter_array = (exporter_array_t){0};
+
+    exporter_table_t *tab = &ctx->exporter_table;
+    for (uint32_t i = 0; i < tab->capacity; i++) {
+        if (tab->entries[i].in_use) free(tab->entries[i].info);
     }
-    if (exporter_table.entries) {
-        free(exporter_table.entries);
-        exporter_table = (exporter_table_t){0};
-    }
+    free(tab->entries);
+    *tab = (exporter_table_t){0};
 }  // End of freeTables
 
-static void expand_exporter_table(exporter_table_t *tab) {
+// expand the exporter hash table and move the sysID index along with the entries
+static void expand_exporter_table(convertCtx_t *ctx) {
+    exporter_table_t *tab = &ctx->exporter_table;
+    exporter_array_t *array = &ctx->exporter_array;
     uint32_t old_cap = tab->capacity;
     exporter_entry_t *old_entries = tab->entries;
 
@@ -247,12 +255,17 @@ static void expand_exporter_table(exporter_table_t *tab) {
 
         new_entries[j] = *e;
         tab->count++;
+
+        // the index still points to the old entry
+        uint32_t sysID = e->info->sysID;
+        if (sysID < array->capacity && array->entries[sysID] == e) array->entries[sysID] = &new_entries[j];
     }
 
     if (old_entries) free(old_entries);
 }  // End of expand_exporter_table
 
-static int AddV2ExporterStat(exporter_stats_record_t *stat_record) {
+static int AddV2ExporterStat(convertCtx_t *ctx, exporter_stats_record_t *stat_record) {
+    exporter_array_t *array = &ctx->exporter_array;
     if (stat_record->size < sizeof(exporter_stats_record_t)) {
         LogError("Corrupt exporter record in %s line %d", __FILE__, __LINE__);
         return 0;
@@ -266,12 +279,12 @@ static int AddV2ExporterStat(exporter_stats_record_t *stat_record) {
 
     for (unsigned i = 0; i < stat_record->stat_count; i++) {
         uint32_t sysID = stat_record->stat[i].sysid;
-        if (sysID >= MAX_EXPORTERS || sysID >= exporter_array.capacity) {
+        if (sysID >= MAX_EXPORTERS || sysID >= array->capacity) {
             LogError("exporter ID %u out of range in %s line %d", sysID, __FILE__, __LINE__);
             return 0;
         }
 
-        exporter_entry_t *e = exporter_array.entries[sysID];
+        exporter_entry_t *e = array->entries[sysID];
         if (e) {
             e->sequence_failure += stat_record->stat[i].sequence_failure;
             e->info->sequence_failure += stat_record->stat[i].sequence_failure;
@@ -290,7 +303,9 @@ static int AddV2ExporterStat(exporter_stats_record_t *stat_record) {
 
 }  // End of AddV2ExporterStat
 
-static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
+static int AddV2ExporterInfo(convertCtx_t *ctx, exporter_info_record_t *exporter_record) {
+    exporter_table_t *tab = &ctx->exporter_table;
+    exporter_array_t *array = &ctx->exporter_array;
     if (exporter_record->size != sizeof(exporter_info_record_t)) {
         LogError("Corrupt exporter record in %s line %d", __FILE__, __LINE__);
         return 0;
@@ -314,37 +329,38 @@ static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
     }
 
     // check for exhausted hash
-    if ((exporter_table.count * 4) >= (exporter_table.capacity * 3)) {
+    if ((tab->count * 4) >= (tab->capacity * 3)) {
         // expand exporter index
-        expand_exporter_table(&exporter_table);
+        expand_exporter_table(ctx);
+        // expansion failed: keep a free slot for the probe loop
+        if ((tab->count + 1) >= tab->capacity) return 0;
     }
 
     const exporter_key_t key = {.version = exporter_record->version, .id = exporter_record->id, .ip = ipAddr};
 
     uint32_t hash = EXPORTERHASH(key);
-    uint32_t mask = exporter_table.capacity - 1;
+    uint32_t mask = tab->capacity - 1;
     uint32_t i = hash & mask;
 
     for (;;) {
         // check for key
-        exporter_entry_t *e = &exporter_table.entries[i];
+        exporter_entry_t *e = &tab->entries[i];
         // key does not exists - insert new exporter
         if (!e->in_use) {
-            // insert new exporter
-            e->key = key;
-            e->packets = 0;
-            e->flows = 0;
-            e->sequence_failure = 0;
-            e->sequence = UINT32_MAX;
-            e->in_use = 1;
-            exporter_table.count++;
-
+            // insert new exporter - allocate first, a used slot always has an info record
             uint32_t recordSize = sizeof(exporter_info_record_v4_t);
             e->info = malloc(recordSize);
             if (!e->info) {
                 LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
                 return 0;
             }
+            e->key = key;
+            e->packets = 0;
+            e->flows = 0;
+            e->sequence_failure = 0;
+            e->sequence = UINT32_MAX;
+            e->in_use = 1;
+            tab->count++;
             *(e->info) = (exporter_info_record_v4_t){
                 .type = ExporterInfoRecordV4Type,
                 .size = recordSize,
@@ -354,21 +370,21 @@ static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
             };
             memcpy(e->info->ip, exporter_record->ip, sizeof(exporter_record->ip));
 
-            if (exporter_array.capacity <= exporter_record->sysid) {
-                uint32_t newCapacity = exporter_array.capacity + EXPORTER_BLOCK_SIZE;
+            if (array->capacity <= exporter_record->sysid) {
+                uint32_t newCapacity = array->capacity + EXPORTER_BLOCK_SIZE;
                 // exporter_record->sysid with uint16_t - max 65535
                 while (newCapacity <= exporter_record->sysid) newCapacity += EXPORTER_BLOCK_SIZE;
 
-                exporter_entry_t **tmp = realloc(exporter_array.entries, newCapacity * sizeof(exporter_entry_t *));
+                exporter_entry_t **tmp = realloc(array->entries, newCapacity * sizeof(exporter_entry_t *));
                 if (!tmp) {
                     LogError("realloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
                     return 0;
                 }
-                memset(tmp + exporter_array.capacity, 0, (newCapacity - exporter_array.capacity) * sizeof(exporter_entry_t *));
-                exporter_array.entries = tmp;
-                exporter_array.capacity = newCapacity;
+                memset(tmp + array->capacity, 0, (newCapacity - array->capacity) * sizeof(exporter_entry_t *));
+                array->entries = tmp;
+                array->capacity = newCapacity;
             }
-            exporter_array.entries[exporter_record->sysid] = e;
+            array->entries[exporter_record->sysid] = e;
 
             return 1;
         }
@@ -379,7 +395,7 @@ static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
             return 1;
         }
 
-        dbg_assert(exporter_table.count < exporter_table.capacity);
+        dbg_assert(tab->count < tab->capacity);
         i = (i + 1) & mask;
     }
 
@@ -388,19 +404,20 @@ static int AddV2ExporterInfo(exporter_info_record_t *exporter_record) {
 
 }  // End of AddV2ExporterInfo
 
-static int AddV2SamplerRecord(sampler_record_V3_t *sampler_record) {
+static int AddV2SamplerRecord(convertCtx_t *ctx, sampler_record_V3_t *sampler_record) {
+    exporter_array_t *array = &ctx->exporter_array;
     if (sampler_record->size < sizeof(sampler_record_V3_t)) {
         LogError("Corrupt sampler record in %s line %d", __FILE__, __LINE__);
         return 0;
     }
     uint16_t sysID = sampler_record->exporter_sysid;
 
-    if (sysID >= exporter_array.capacity) {
+    if (sysID >= array->capacity) {
         LogError("exporter ID %u out of range in %s line %d", sysID, __FILE__, __LINE__);
         return 0;
     }
 
-    exporter_entry_t *e = exporter_array.entries[sysID];
+    exporter_entry_t *e = array->entries[sysID];
     if (e) {
         // 1.7.x files contain a sampler record for each update - update an existing sampler
         for (uint32_t i = 0; i < e->info->sampler_count; i++) {
@@ -450,18 +467,19 @@ static int AddV2SamplerRecord(sampler_record_V3_t *sampler_record) {
     return 1;
 }  // End of AddV2SamplerRecord
 
-static void AppendExporterBlock(nffileV3_t *nffile) {
+static void AppendExporterBlock(convertCtx_t *ctx, nffileV3_t *nffile) {
+    exporter_table_t *tab = &ctx->exporter_table;
     dbg_printf("Flush all exporters\n");
-    if (exporter_table.count == 0) return;
+    if (tab->count == 0) return;
     expBlockV3_t *expBlock = NULL;
     InitDataBlock(expBlock, BLOCK_SIZE_V3);
 
     // push exporter info to exporter block
     uint32_t available = BLOCK_SIZE_V3 - expBlock->rawSize;
     uint8_t *p = ResetCursor(expBlock);
-    for (unsigned i = 0; i < exporter_table.capacity; i++) {
+    for (unsigned i = 0; i < tab->capacity; i++) {
         // linear check for sysID exporter
-        exporter_entry_t *e = &exporter_table.entries[i];
+        exporter_entry_t *e = &tab->entries[i];
         if (!e->in_use) continue;
         exporter_info_record_v4_t *exporter_info = e->info;
 
@@ -992,13 +1010,13 @@ static flowBlockV3_t *convertV2V3(convertCtx_t *ctx, dataBlockV2_t *blockV2, uin
                 }
             } break;
             case ExporterInfoRecordType:
-                AddV2ExporterInfo((exporter_info_record_t *)recordHeader);
+                AddV2ExporterInfo(ctx, (exporter_info_record_t *)recordHeader);
                 break;
             case ExporterStatRecordType:
-                AddV2ExporterStat((exporter_stats_record_t *)recordHeader);
+                AddV2ExporterStat(ctx, (exporter_stats_record_t *)recordHeader);
                 break;
             case SamplerRecordType:
-                AddV2SamplerRecord((sampler_record_V3_t *)recordHeader);
+                AddV2SamplerRecord(ctx, (sampler_record_V3_t *)recordHeader);
                 break;
             default:
                 LogInfo("convertV2V3: skip record type: %u", recordHeader->type);
@@ -1212,13 +1230,13 @@ static void *nfreaderV2(void *arg) {
     }
 
     close(ctx->fd);
-    free(ctx);
 
-    if (!atomic_load_explicit(&nffile->abortRequested, memory_order_acquire) && exporter_table.count > 0) {
+    if (!atomic_load_explicit(&nffile->abortRequested, memory_order_acquire) && ctx->exporter_table.count > 0) {
         // send exporter block
-        AppendExporterBlock(nffile);
-        freeTables();
+        AppendExporterBlock(ctx, nffile);
     }
+    freeTables(ctx);
+    free(ctx);
     queue_close(nffile->processQueue);
 
     dbg_printf("nfreaderV2 done - converted %u blocks\n", blockCount);
@@ -1266,6 +1284,7 @@ void FreeConvertV2(nffileV3_t *nffile) {
     if (!ctx) return;
     nffile->convertCtx = NULL;
     close(ctx->fd);
+    freeTables(ctx);
     free(ctx);
 }  // End of FreeConvertV2
 

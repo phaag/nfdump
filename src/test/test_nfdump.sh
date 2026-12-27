@@ -576,6 +576,53 @@ else
     skip "v2_duplicate_extension_first_wins: python3 not available"
 fi
 
+# ── legacy V2 file with many exporters ───────────────────────────────────────
+# 8 exporters expand the converter's exporter table (8 slots, grows at 3/4).
+# The exporter stat and sampler records that follow must update the exporters
+# in the expanded table, see issue #699.
+make_v2_exporters() {
+    python3 - "$1" <<'PYEOF'
+import struct, sys
+p = struct.pack
+MSEC = 1791194400000
+N = 8
+def generic(port): return p('<QQQQQHHBBBB', MSEC, MSEC + 1000, MSEC + 2000, 10, 1000, port, 443, 6, 18, 0, 0)
+def ext(i, b): return p('<HH', i, len(b) + 4) + b
+def record(sysid):
+    data = ext(1, generic(12000 + sysid)) + ext(2, p('<II', 0xC0000200 + sysid, 0xC6336401))
+    return p('<HHHBBHBB', 11, 12 + len(data), 2, 0, 0, sysid, 0, 9) + data
+def exporter(sysid):
+    ip = bytes(10) + b'\xff\xff' + bytes([192, 0, 2, sysid])
+    return p('<HHI16sHHI', 7, 32, 9, ip, 0, sysid, 100 + sysid)
+stat = p('<HHI', 8, 8 + 24 * N, N) + b''.join(p('<IIQQ', s, 0, 100 + s, 10 + s) for s in range(1, N + 1))
+sampler = b''.join(p('<HHHHqII', 15, 24, s, 1, 7, 50 * s, 0) for s in (1, N))
+body = b''.join(exporter(s) for s in range(1, N + 1)) + b''.join(record(s) for s in range(1, N + 1)) + stat + sampler
+n = 2 * N + 1 + 2
+ident = b'v2-exporters\0'
+identrec = p('<HH', 0x8001, len(ident) + 4) + ident
+stats = p('<18Q', N, 1000 * N, 10 * N, N, 0, 0, 0, 1000 * N, 0, 0, 0, 10 * N, 0, 0, 0, MSEC, MSEC + 1000, 0)
+appendix = p('<IIHH', 2, len(identrec) + 148, 3, 0) + identrec + p('<HH', 0x8002, 148) + stats
+header = p('<HHIqBBHIqII', 0xa50c, 2, 0x01070a00, MSEC // 1000, 0, 0, 1, 4, 40 + 12 + len(body), 1048576, 1)
+open(sys.argv[1], 'wb').write(header + p('<IIHH', n, len(body), 3, 0) + body + appendix)
+PYEOF
+}
+
+if command -v python3 >/dev/null 2>&1 && make_v2_exporters "$WORKDIR/v2exp.nf"; then
+    rm -f "$WORKDIR/v2exp_v3.nf"
+    if [ "$(nfdump -q -G none -r "$WORKDIR/v2exp.nf" -o csv:%sp 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')" = "8" ] \
+       && nfdump -G none -r "$WORKDIR/v2exp.nf" -w "$WORKDIR/v2exp_v3.nf" >/dev/null 2>&1 \
+       && [ "$(nfdump -E "$WORKDIR/v2exp_v3.nf" 2>/dev/null | grep -c 'SysID')" = "8" ] \
+       && nfdump -E "$WORKDIR/v2exp_v3.nf" 2>/dev/null | grep -q 'SysID: 1,.*packets: 101, flows: 11' \
+       && nfdump -E "$WORKDIR/v2exp_v3.nf" 2>/dev/null | grep -q 'SysID: 8,.*packets: 108, flows: 18' \
+       && [ "$(nfdump -E "$WORKDIR/v2exp_v3.nf" 2>/dev/null | grep -ci 'sampler.*id: *7')" = "2" ]; then
+        pass "v2_many_exporters"
+    else
+        fail "v2_many_exporters"
+    fi
+else
+    skip "v2_many_exporters: python3 not available"
+fi
+
 # ── filter regressions ────────────────────────────────────────────────────────
 # MPLS labelN/expN count the stack from 1 (top), as raw output prints them.
 # dummy_flows.nf record 22 carries labels 1010, 2020, ... 9090, 100100 (EOS).
