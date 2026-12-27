@@ -176,7 +176,7 @@ static const struct v9TranslationMap_s {
     AddElement(NF_F_FW_EVENT, SIZEfwEvent, MOVE_NUMBER, EXnselCommonID, OFFfwEvent, "fw event ID"),
     AddElement(NF_F_XLATE_SRC_ADDR_IPV4, SIZExlateSrcAddrV4, MOVE_NUMBER, EXnatXlateV4ID, OFFxlateSrcAddrV4, "xlate src addr"),
     AddElement(NF_F_XLATE_DST_ADDR_IPV4, SIZExlateDstAddrV4, MOVE_NUMBER, EXnatXlateV4ID, OFFxlateDstAddrV4, "xlate dst addr"),
-    AddElement(NF_F_XLATE_SRC_ADDR_IPV6, SIZExlateSrcAddrV6, MOVE_IPV6, EXnatXlateV6ID, OFFxlateDstAddrV6, "xlate src addr"),
+    AddElement(NF_F_XLATE_SRC_ADDR_IPV6, SIZExlateSrcAddrV6, MOVE_IPV6, EXnatXlateV6ID, OFFxlateSrcAddrV6, "xlate src addr"),
     AddElement(NF_F_XLATE_DST_ADDR_IPV6, SIZExlateDstAddrV6, MOVE_IPV6, EXnatXlateV6ID, OFFxlateDstAddrV6, "xlate dst addr"),
     AddElement(NF_F_XLATE_SRC_PORT, SIZExlateSrcPort, MOVE_NUMBER, EXnatXlatePortID, OFFxlateSrcPort, "xlate src port"),
     AddElement(NF_F_XLATE_DST_PORT, SIZExlateDstPort, MOVE_NUMBER, EXnatXlatePortID, OFFxlateDstPort, "xlate dst port"),
