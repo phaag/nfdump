@@ -68,6 +68,40 @@ else
     fi
 fi
 
+# NetFlow v9 field mapping: src/dst VLAN, dot1q/post dot1q VLAN and IPv6 xlate
+# src/dst address must each be stored in their own field. The collector directory
+# holds only flow files, so nfdump -R reads all of them, even after a rotation.
+V9_PORT=$(( 49300 + ($$ + 2) % 16000 ))
+V9_DIR="$WORKDIR/collect-v9map"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_v9_field_mapping: python3 not available"
+else
+    mkdir -p "$V9_DIR"
+    "$NFCAPD_BIN" -p "$V9_PORT" -4 -w "$V9_DIR" -P "$WORKDIR/v9map.pid" >"$WORKDIR/v9map.log" 2>&1 &
+    V9_PID=$!
+    if ! wait_start "$WORKDIR/v9map.pid"; then
+        kill -TERM "$V9_PID" 2>/dev/null
+        wait "$V9_PID" 2>/dev/null
+        skip "collect_v9_field_mapping: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$V9_PORT" v9map >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$V9_PID" 2>/dev/null
+        wait "$V9_PID"
+        V9_JSON=$(nfdump -R "$V9_DIR" -o json 2>/dev/null)
+        V9_OK=1
+        for v9_field in '"src_vlan" : 101,' '"dst_vlan" : 202,' '"vlanID" : 303,' '"post_vlanID" : 404,' \
+                        '"src_xlate_ip" : "2001:db8::aaaa",' '"dst_xlate_ip" : "2001:db8::bbbb",'; do
+            printf '%s\n' "$V9_JSON" | grep -qF "$v9_field" || V9_OK=0
+        done
+        if [ "$V9_OK" -eq 1 ]; then
+            pass "collect_v9_field_mapping"
+        else
+            fail "collect_v9_field_mapping"
+        fi
+    fi
+fi
+
 if [ ! -x "$NFREPLAY_BIN" ]; then
     skip "live_collect: nfreplay not available"
     skip "live_collect_ident: nfreplay not available"

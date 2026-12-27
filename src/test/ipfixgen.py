@@ -28,7 +28,7 @@
 #  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 #  POSSIBILITY OF SUCH DAMAGE.
 #
-# Send crafted IPFIX packets to a collector on 127.0.0.1 for regression tests.
+# Send crafted IPFIX and NetFlow v9 packets to a collector on 127.0.0.1 for regression tests.
 # usage: ipfixgen.py <port> <case>
 #
 # cases:
@@ -38,6 +38,10 @@
 #             2. two payloads, which exceed the uint16_t size only together
 #             3. a regular record with a short payload
 #           expected: records 1 and 2 are rejected, record 3 is stored
+#   v9map   NetFlow v9 template and record with src/dst VLAN (58/59), dot1q and post
+#           dot1q VLAN (243/254) and IPv6 xlate src/dst address (281/282), each with
+#           a distinct value: 101, 202, 303, 404, 2001:db8::aaaa, 2001:db8::bbbb
+#           expected: every value is stored in its own field
 
 import socket
 import struct
@@ -108,9 +112,38 @@ def bigrec(exp):
     exp.send(data_set(tid, fixed + varlen(b"GET / HTTP/1.1\r\n") + varlen(b"")), 1)
 
 
-CASES = {"bigrec": bigrec}
+class V9Exporter:
+    def __init__(self, port, source_id=78):
+        self.addr = ("127.0.0.1", port)
+        self.source_id = source_id
+        self.seq = 0
+        self.uptime = 100000
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def send(self, body, count):
+        pkt = struct.pack("!HHIIII", 9, count, self.uptime, int(time.time()), self.seq, self.source_id) + body
+        self.sock.sendto(pkt, self.addr)
+        self.seq += 1
+        time.sleep(0.05)
+
+
+def v9map(port):
+    exp = V9Exporter(port)
+    tid = 300
+    fields = [(8, 4), (12, 4), (7, 2), (11, 2), (4, 1), (2, 4), (1, 4), (22, 4), (21, 4),
+              (58, 2), (59, 2), (243, 2), (254, 2), (281, 16), (282, 16)]
+    t = struct.pack("!HH", tid, len(fields)) + b"".join(struct.pack("!HH", eid, length) for eid, length in fields)
+    exp.send(struct.pack("!HH", 0, SET_HEADER + len(t)) + t, 1)
+    record = socket.inet_aton("10.0.0.1") + socket.inet_aton("10.0.0.2")
+    record += struct.pack("!HHBIIII", 1234, 80, 6, 10, 1000, exp.uptime - 5000, exp.uptime - 1000)
+    record += struct.pack("!HHHH", 101, 202, 303, 404)
+    record += socket.inet_pton(socket.AF_INET6, "2001:db8::aaaa") + socket.inet_pton(socket.AF_INET6, "2001:db8::bbbb")
+    exp.send(data_set(tid, record), 1)
+
+
+CASES = {"bigrec": lambda port: bigrec(Exporter(port)), "v9map": v9map}
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[2] not in CASES:
         sys.exit("usage: ipfixgen.py <port> <%s>" % "|".join(CASES))
-    CASES[sys.argv[2]](Exporter(int(sys.argv[1])))
+    CASES[sys.argv[2]](int(sys.argv[1]))
