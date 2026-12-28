@@ -368,6 +368,7 @@ static int LookupElement(uint16_t type, uint32_t EnterpriseNumber) {
     // linear search
     // cppcheck-suppress arrayIndexOutOfBounds
     for (int i = LINEAR_MARKER; i < maxMapEntries && v9TranslationMap[i].name != NULL; i++) {
+        // cppcheck-suppress arrayIndexOutOfBounds
         if (v9TranslationMap[i].id == type) {
             int extID = v9TranslationMap[i].extensionID;
             if (ExtensionsEnabled[extID]) {

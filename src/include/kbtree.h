@@ -90,7 +90,7 @@ typedef struct {
         kbnode_t *x, **top, **stack = 0;                                                   \
         if (b) {                                                                           \
             top = stack = (kbnode_t **)calloc(max, sizeof(kbnode_t *));                    \
-            *top++ = (b)->root;                                                            \
+            if (stack) *top++ = (b)->root;                                                 \
             while (top != stack) {                                                         \
                 x = *--top;                                                                \
                 if (x->is_internal == 0) {                                                 \
@@ -100,8 +100,14 @@ typedef struct {
                 for (i = 0; i <= x->n; ++i)                                                \
                     if (__KB_PTR(b, x)[i]) {                                               \
                         if (top - stack == max) {                                          \
+                            kbnode_t **tmp;                                                \
                             max <<= 1;                                                     \
-                            stack = (kbnode_t **)realloc(stack, max * sizeof(kbnode_t *)); \
+                            tmp = (kbnode_t **)realloc(stack, max * sizeof(kbnode_t *));   \
+                            if (tmp == NULL) { /* out of memory: stop, leak the rest */    \
+                                top = stack;                                               \
+                                break;                                                     \
+                            }                                                              \
+                            stack = tmp;                                                   \
                             top = stack + (max >> 1);                                      \
                         }                                                                  \
                         *top++ = __KB_PTR(b, x)[i];                                        \

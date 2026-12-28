@@ -56,6 +56,11 @@
 #include "toml.h"
 #include "util.h"
 
+#ifdef __CPPCHECK__
+// cppcheck 2.13 drops the quotes of -DSYSCONFDIR='"..."' from the compile database
+#undef SYSCONFDIR
+#define SYSCONFDIR "/usr/local/etc"
+#endif
 #define NFCONF_FILE SYSCONFDIR "/nfdump.conf"
 
 typedef struct nfconfFile_s {

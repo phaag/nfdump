@@ -381,6 +381,11 @@ typedef struct nffileV3_s {
 
 #define DIR_INIT_CAPACITY 256
 
+#ifdef __CPPCHECK__
+// cppcheck 2.13 cannot parse _Generic and skips every file using these macros
+#define InitDataBlock(ptr, size) ((ptr) = NewGenericDataBlock(size, BLOCK_TYPE_NULL, sizeof(*(ptr))))
+#define ResetCursor(ptr) ((void *)((uint8_t *)(ptr) + sizeof(*(ptr))))
+#else
 #define InitDataBlock(ptr, size)                                                                \
     ((ptr) = _Generic((ptr),                                                                    \
          dataBlockV3_t *: NewGenericDataBlock(size, BLOCK_TYPE_NULL, sizeof(dataBlockV3_t)),    \
@@ -397,6 +402,7 @@ typedef struct nffileV3_s {
         msgBlockV3_t *: (void *)((uint8_t *)(ptr) + sizeof(msgBlockV3_t)),     \
         expBlockV3_t *: (void *)((uint8_t *)(ptr) + sizeof(expBlockV3_t)),     \
         const expBlockV3_t *: (void *)((uint8_t *)(ptr) + sizeof(expBlockV3_t)))
+#endif
 
 #define GetCursor(block) ((uint8_t *)(block) + ((dataBlockV3_t *)(block))->rawSize)
 

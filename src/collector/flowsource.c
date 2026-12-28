@@ -547,6 +547,7 @@ static int initFileInfo(FlowSource_t *fs, const char *ident, const char *dataDir
     }
     fs->backend_ctx = (void *)nffile_ctx;
 
+    // cppcheck-suppress memleak ; owned by fs->backend_ctx, freed in freeFlowSource()
     return 1;
 
 }  // End of newFileInfo

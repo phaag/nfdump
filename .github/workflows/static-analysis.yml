@@ -75,9 +75,11 @@ jobs:
                   set +e
                   cppcheck \
                     --project=compile_commands.json \
+                    -D__CPPCHECK__ \
                     --enable=warning,performance,portability \
                     --inline-suppr \
                     --suppress=missingIncludeSystem \
+                    --suppressions-list=.github/cppcheck-suppressions.txt \
                     --error-exitcode=1 \
                     --output-file=cppcheck-report.txt
                   status=$?

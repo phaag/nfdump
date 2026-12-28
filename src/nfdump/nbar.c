@@ -77,6 +77,7 @@ static kh_inline khint_t __HashFunc(const AppInfoHash_t record) {
 }  // End of __HashFunc
 
 // insert FlowHash definitions/code
+// cppcheck-suppress legacyUninitvar ; val is only used if kh_is_map
 KHASH_INIT(NbarAppInfoHash, AppInfoHash_t, char, 0, __HashFunc, __HashEqual)
 static khash_t(NbarAppInfoHash) *NbarAppInfoHash = NULL;
 

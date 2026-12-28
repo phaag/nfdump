@@ -283,6 +283,7 @@ int Init_IPFIX(int verbose, int32_t sampling, char *extensionList) {
     defaultSampling = sampling;
 
     // the linear search returns the first match - each element ID must be unique
+    // cppcheck-suppress arrayIndexOutOfBounds
     for (int i = LINEAR_MARKER; i < maxMapEntries && ipfixTranslationMap[i].name != NULL; i++) {
         for (int j = i + 1; j < maxMapEntries && ipfixTranslationMap[j].name != NULL; j++) {
             if (ipfixTranslationMap[i].id == ipfixTranslationMap[j].id) {
@@ -434,6 +435,7 @@ static int LookupElement(uint16_t type, uint32_t EnterpriseNumber) {
     // linear search
     // cppcheck-suppress arrayIndexOutOfBounds
     for (int i = LINEAR_MARKER; i < maxMapEntries && ipfixTranslationMap[i].name != NULL; i++) {
+        // cppcheck-suppress arrayIndexOutOfBounds
         if (ipfixTranslationMap[i].id == type) {
             int extID = ipfixTranslationMap[i].extensionID;
             if (ExtensionsEnabled[extID]) {
