@@ -31,6 +31,7 @@
 #ifndef _NFNET_H
 #define _NFNET_H 1
 
+#include <stdint.h>
 #include <sys/socket.h>
 
 /* Definitions */
@@ -48,9 +49,9 @@ typedef struct send_peer_s {
     char *shostname;
     int mcast;
     int flush;
-    void *send_buffer;
-    void *buff_ptr;
-    void *endp;
+    uint8_t *send_buffer;
+    uint8_t *buff_ptr;
+    uint8_t *endp;
 } send_peer_t;
 
 /* Function prototypes */

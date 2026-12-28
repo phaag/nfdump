@@ -223,7 +223,7 @@ static FILE *checkFile(char *fileName, char **fieldNames) {
 
 static void strCopyReplace(char *dst, char *src, size_t dstSize) {
     size_t i = 0;
-    for (i = 0; src[i] != 0 && i < dstSize - 1; i++) {
+    for (i = 0; i < dstSize - 1 && src[i] != 0; i++) {
         // convert " to ' in org name, otherwise it breaks json output
         if (src[i] == '"')
             dst[i] = '\'';

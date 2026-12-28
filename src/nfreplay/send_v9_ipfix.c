@@ -56,11 +56,11 @@
  * Differs from the 20-byte NetFlow v9 header: no SysUptime, 'count' is
  * replaced by total message 'length' in bytes, and version = 10. */
 typedef struct ipfixHeader_s {
-    uint16_t version;              /* = 10                                   */
-    uint16_t length;               /* total message length in bytes          */
-    uint32_t exportTime;           /* seconds since epoch when packet is sent */
-    uint32_t sequenceNumber;       /* cumulative data records before this pkt */
-    uint32_t observationDomainID;  /* exporter observation domain            */
+    uint16_t version;             /* = 10                                   */
+    uint16_t length;              /* total message length in bytes          */
+    uint32_t exportTime;          /* seconds since epoch when packet is sent */
+    uint32_t sequenceNumber;      /* cumulative data records before this pkt */
+    uint32_t observationDomainID; /* exporter observation domain            */
 } ipfixHeader_t;
 
 typedef struct v9Header_s {
@@ -106,10 +106,10 @@ typedef struct outTemplates_s {
 
 typedef struct sender_data_s {
     struct header_s {
-        v9Header_t *v9_header;      // start of packet — NetFlow v9 view
-        ipfixHeader_t *ipfix_header; // start of packet — IPFIX v10 view (same address)
-        uint32_t record_count;    // number of data records in send buffer
-        uint32_t template_count;  // number of templates in send buffer
+        v9Header_t *v9_header;        // start of packet — NetFlow v9 view
+        ipfixHeader_t *ipfix_header;  // start of packet — IPFIX v10 view (same address)
+        uint32_t record_count;        // number of data records in send buffer
+        uint32_t template_count;      // number of templates in send buffer
         uint32_t sequence;
     } header;
 
@@ -122,7 +122,7 @@ typedef struct sender_data_s {
 
 static outTemplate_t *outTemplates = NULL;
 static sender_data_t *sender_data = NULL;
-static int use_ipfix = 0;  /* 0 = NetFlow v9, 1 = IPFIX v10 */
+static int use_ipfix = 0; /* 0 = NetFlow v9, 1 = IPFIX v10 */
 
 // Fires once per run, the first time a record carries an extension this
 // output path has no field mapping for (e.g. DNS/SSL/JA3/JA4/payload/NBAR) -
@@ -1132,11 +1132,10 @@ static void FinalizePacket(send_peer_t *peer) {
     } else {
         sender_data->header.sequence++;
         sender_data->header.v9_header->sequence = htonl(sender_data->header.sequence);
-        sender_data->header.v9_header->count =
-            htons(sender_data->header.record_count + sender_data->header.template_count);
+        sender_data->header.v9_header->count = htons(sender_data->header.record_count + sender_data->header.template_count);
     }
-    dbg_printf("Prepare buffer: sequence: %u, records: %u, templates: %u\n", sender_data->header.sequence,
-               sender_data->header.record_count, sender_data->header.template_count);
+    dbg_printf("Prepare buffer: sequence: %u, records: %u, templates: %u\n", sender_data->header.sequence, sender_data->header.record_count,
+               sender_data->header.template_count);
 }  // End of FinalizePacket
 
 static int CheckSendBufferSpace(size_t size, send_peer_t *peer) {
@@ -1211,7 +1210,7 @@ int Add_v9_output_record(recordHandle_t *recordHandle, send_peer_t *peer) {
 
         // Add data flowset
         dbg_printf("Add new data flowset\n");
-        sender_data->data_flowset = peer->buff_ptr;
+        sender_data->data_flowset = (data_flowset_t *)peer->buff_ptr;
         sender_data->data_flowset->flowset_id = template->template_flowset->template_id;
         sender_data->data_flowset_id = template->template_id;
         peer->buff_ptr = (void *)sender_data->data_flowset->data;
