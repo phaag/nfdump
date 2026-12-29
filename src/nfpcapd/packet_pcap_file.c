@@ -502,11 +502,11 @@ void *__attribute__((noreturn)) pcap_file_packet_thread(void *args) {
 
             size_t size = sizeof(struct pcap_sf_pkthdr) + hdr->caplen;
             if (DoPacketDump && ok) {
-                if (size > 1048576) {
+                if (size > PACKETBUFFERSIZE) {
                     LogError("Packet too large for pcap dump buffer; skipping dump");
                     continue;
                 }
-                if ((packetBuffer->bufferSize + size) > 1048576) {
+                if ((packetBuffer->bufferSize + size) > PACKETBUFFERSIZE) {
                     packetBuffer->timeStamp = 0;
                     packetBuffer->rotate = 0;
                     dbg_printf("packet_thread() flush buffer - size %zu\n", packetBuffer->bufferSize);

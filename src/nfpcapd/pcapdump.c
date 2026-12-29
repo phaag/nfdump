@@ -281,7 +281,7 @@ int InitFlushParam(flushParam_t *flushParam) {
         return -1;
     }
     for (int i = 0; i < MAXBUFFERS; i++) {
-        packetBuffer_t *packetBuffer = malloc(sizeof(packetBuffer_t) + 1048576);
+        packetBuffer_t *packetBuffer = malloc(sizeof(packetBuffer_t) + PACKETBUFFERSIZE);
         if (!packetBuffer) {
             LogError("malloc() error in %s line %d: %s", __FILE__, __LINE__, strerror(errno));
             return -1;

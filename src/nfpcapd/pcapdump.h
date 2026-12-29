@@ -36,6 +36,9 @@
 
 #include "queue.h"
 
+// size of a packet buffer - every capture backend must check against this size
+#define PACKETBUFFERSIZE (1024 * 1024)
+
 typedef struct packetBuffer_s {
     time_t timeStamp;  // window start time; meaningful only when rotate is set
     int rotate;         // true: this push should close/rename the archive file;
