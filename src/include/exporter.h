@@ -307,6 +307,10 @@ typedef struct exporter_entry_s {
  */
 // max capacity of the exporter hash table of a flow source
 #define MAX_EXPORTERS_CAPACITY 4096u
+// max number of exporters of the collector - each exporter key counts (IP, version,
+// v9 source ID, IPFIX observation domain, sFlow agent sub ID). Same default as
+// max_exporters in nfdump 1.8.x
+#define MAX_COLLECTOR_EXPORTERS 1024u
 // max number of templates (data and option) per exporter - v9, ipfix
 #define MAX_TEMPLATES_PER_EXPORTER 1024u
 // max number of fields of a data template - v9, ipfix

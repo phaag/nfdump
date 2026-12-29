@@ -382,6 +382,8 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, uint32_t exporter_
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            if (ExporterLimitReached()) return NULL;
             // create new exporter
             e->key = key;
             e->packets = 0;

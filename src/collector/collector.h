@@ -113,6 +113,8 @@ void FlushExporterStats(FlowSource_t *fs);
 
 int FlushInfoExporter(FlowSource_t *fs, exporter_info_record_t *exporter);
 
+int ExporterLimitReached(void);
+
 int ScanExtension(char *extensionList);
 
 int Launch_postprocessor(post_args_t *post_args);

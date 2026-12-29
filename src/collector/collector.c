@@ -314,6 +314,20 @@ static uint32_t ParseIPlist(const char *ipListStr, struct ipList_s *ipList) {
 
 }  // End of ParseIPlist
 
+// collector wide exporter limit - exporters are never freed at runtime, therefore
+// exporter_sysid counts the exporters of the collector. Returns 1, if the limit is
+// reached and the data of a new exporter must be dropped
+int ExporterLimitReached(void) {
+    if (exporter_sysid < MAX_COLLECTOR_EXPORTERS) return 0;
+
+    static int warned = 0;
+    if (!warned) {
+        warned = 1;
+        LogError("Exporter limit of %u reached; data of additional exporters is dropped", MAX_COLLECTOR_EXPORTERS);
+    }
+    return 1;
+}  // End of ExporterLimitReached
+
 /* local functions */
 static uint32_t AssignExporterID(void) {
     if (exporter_sysid >= 0xFFFF) {
