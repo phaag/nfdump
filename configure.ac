@@ -116,6 +116,15 @@ AS_IF([test x$enable_native != xno], [
 ])
 
 # --- LTO: auto-enable when compiler+linker support it; warn only if explicitly requested ---
+# Sanitizer builds (-fsanitize in CFLAGS): ASan + LTO + static libs fails to link on Linux
+AS_CASE([" $CFLAGS "], [*-fsanitize=*], [
+  AS_IF([test "x$enable_lto" = "xauto"], [
+      AC_MSG_NOTICE([LTO disabled for sanitizer build])
+      enable_lto=no
+  ], [test "x$enable_lto" = "xyes"], [
+      AC_MSG_WARN([LTO with sanitizers may fail to link static libraries])
+  ])
+])
 AS_IF([test "x$enable_lto" != "xno" -a "x$enable_devel" != "xyes"], [
   AX_CHECK_COMPILE_FLAG([-flto], [have_lto_cc=yes], [have_lto_cc=no])
   AX_CHECK_LINK_FLAG([-flto], [have_lto_ld=yes], [have_lto_ld=no])
