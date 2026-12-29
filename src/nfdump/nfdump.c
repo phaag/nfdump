@@ -1143,7 +1143,7 @@ int main(int argc, char **argv) {
                 print_stat++;
                 break;
             case 'o':  // output mode
-                CheckArgLen(optarg, 512);
+                CheckArgLen(optarg, 1024);
                 print_format = optarg;
                 // limit input chars
                 break;
@@ -1159,7 +1159,7 @@ int main(int argc, char **argv) {
                 }
             } break;
             case 'P': {  // stat order by
-                CheckArgLen(optarg, 256);
+                CheckArgLen(optarg, 4096);
                 postFilter = strdup(optarg);
             } break;
             case 'R':

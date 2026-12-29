@@ -101,9 +101,7 @@ void CheckArgLen(char *arg, size_t len) {
         fprintf(stderr, "Input string error. Expected argument\n");
         exit(EXIT_FAILURE);
     }
-    size_t i = 0;
-    while (arg[i] != '\0' && i < len) i++;
-    if (i > len) {
+    if (strnlen(arg, len + 1) > len) {
         fprintf(stderr, "Input string error. Length > %zu\n", len);
         exit(EXIT_FAILURE);
         // unreached

@@ -84,6 +84,14 @@ else
     fail "verify_check_checksum_unavailable"
 fi
 
+# option length limit: -W accepts 16 characters, rejects 17
+if nfdump -W 0000000000000001 -r dummy_flows.nf -q -o raw >/dev/null 2>&1 \
+   && ! nfdump -W 00000000000000001 -r dummy_flows.nf -q -o raw >/dev/null 2>&1; then
+    pass "arg_length_limit"
+else
+    fail "arg_length_limit"
+fi
+
 # tstart sort order (uses the lzo-compressed file from the previous test)
 if nfdump -r "$WORKDIR/lzo.nf" -q -O tstart -o raw \
           >"$WORKDIR/tstart_sort.txt" 2>/dev/null \
