@@ -298,7 +298,21 @@ Define or redefine a named CSV output format, used with
 .Fl o Ar csv: Ns Ar name .
 .El
 .Ss [nfcapd] keys
-.Bl -tag -width "opt.expire"
+.Bl -tag -width "max_exporters"
+.It Sy max_exporters
+Integer.
+Maximum number of exporters of the collector.
+Each exporter key counts: the exporter IP address and protocol version together
+with the NetFlow v9 source ID, the IPFIX observation domain or the sFlow agent
+sub ID.
+A router, which exports with several source IDs or observation domains, counts
+as several exporters.
+Flows and templates of additional exporters are dropped and a message is logged
+up to 50 times.
+The limit protects the collector against memory exhaustion by spoofed or crafted
+exporter data.
+Range: 1 to 65535.
+Default: 1024.
 .It Sy opt.expire
 Boolean integer (0 or 1).
 Enable auto-expire mode: run an expire cycle at the end of every rotation
@@ -309,7 +323,17 @@ command-line option.
 Default: 0.
 .El
 .Ss [sfcapd] keys
-.Bl -tag -width "opt.expire"
+.Bl -tag -width "max_exporters"
+.It Sy max_exporters
+Integer.
+Maximum number of exporters of the collector.
+Each sFlow agent address and sub ID counts as one exporter.
+Flows of additional exporters are dropped and a message is logged up to 50
+times.
+The limit protects the collector against memory exhaustion by spoofed or crafted
+exporter data.
+Range: 1 to 65535.
+Default: 1024.
 .It Sy opt.tun
 Boolean integer (0 or 1).
 Enable decoding of tunnelling protocols (GRE and 6-in-4).

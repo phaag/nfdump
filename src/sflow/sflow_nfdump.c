@@ -191,6 +191,9 @@ static exporter_entry_t *GetExporter(FlowSource_t *fs, uint32_t agentSubId, uint
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            uint32_t sysID = AssignExporterID();
+            if (sysID == 0) return NULL;
             // create new exporter
             size_t recordSize = sizeof(exporter_info_record_v4_t) + sizeof(sampler_record_v4_t);
             void *info = calloc(1, recordSize);
@@ -200,7 +203,7 @@ static exporter_entry_t *GetExporter(FlowSource_t *fs, uint32_t agentSubId, uint
             }
 
             // create new exporter
-            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = AssignExporterID(), .in_use = 1, .info = info};
+            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = sysID, .in_use = 1, .info = info};
             tab->count++;
 
             *(e->info) = (exporter_info_record_v4_t){
@@ -278,7 +281,7 @@ void StoreSflowRecord(SFSample *sample, FlowSource_t *fs) {
 
     exporter_entry_t *exporter = GetExporter(fs, sample->agentSubId, sample->meanSkipCount);
     if (!exporter) {
-        LogError("SFLOW: Exporter NULL: Abort sflow record processing");
+        LogVerbose("SFLOW: Exporter NULL: Abort sflow record processing");
         return;
     }
     if (fs->isNffileBackend) exporter->packets++;

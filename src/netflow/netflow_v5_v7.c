@@ -240,6 +240,9 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, netflow_v5_header_
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            uint32_t sysID = AssignExporterID();
+            if (sysID == 0) return NULL;
             sampler_record_v4_t sampler_record_v4[2] = {0};
             size_t recordSize = sizeof(exporter_info_record_v4_t);
 
@@ -258,7 +261,7 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, netflow_v5_header_
             *e = (exporter_entry_t){
                 .key = key,
                 .sequence = UINT32_MAX,
-                .sysID = AssignExporterID(),
+                .sysID = sysID,
                 .in_use = 1,
                 .info = info,
             };
@@ -344,7 +347,7 @@ void Process_v5_v7(void *in_buff, ssize_t in_buff_cnt, FlowSource_t *fs) {
 
     exporter_entry_t *exporter = getExporter(fs, v5_header);
     if (!exporter) {
-        LogError("Process_v5: Exporter NULL: Abort v5/v7 record processing");
+        LogVerbose("Process_v5: Exporter NULL: Abort v5/v7 record processing");
         return;
     }
     if (fs->isNffileBackend) exporter->packets++;

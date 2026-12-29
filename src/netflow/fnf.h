@@ -50,7 +50,7 @@ typedef struct template_s {
 #define VRFNAME_TEMPLATE 16
 #define SYSUPTIME_TEMPLATE 32
     uint16_t type;       // template type
-    uint16_t numFields;  // number of fields of a data template - template field budget. uses padding
+    uint16_t cost;       // template field budget charged for this template. uses padding
     void *data;          // pipeline sequencer or option template
 } template_t;
 

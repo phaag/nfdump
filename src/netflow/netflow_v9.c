@@ -66,7 +66,7 @@
 
 // Maximum number of fields per template; prevents network-controlled VLA stack overflow
 #define MAX_TEMPLATE_FIELDS 1024
-_Static_assert(MAX_TEMPLATE_FIELDS <= UINT16_MAX, "template_t numFields is uint16_t");
+_Static_assert(MAX_TEMPLATE_FIELDS + TEMPLATE_BASE_COST <= UINT16_MAX, "template_t cost is uint16_t");
 
 // Get_valxx, a  macros
 #include "inline.c"
@@ -410,6 +410,9 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, uint32_t exporter_
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            uint32_t sysID = AssignExporterID();
+            if (sysID == 0) return NULL;
             // create new exporter
             size_t recordSize = sizeof(exporter_info_record_v4_t);
             uint32_t numSamplers = 0;
@@ -426,7 +429,7 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, uint32_t exporter_
             }
 
             *e = (exporter_entry_t){
-                .key = key, .sequence = UINT32_MAX, .in_use = 1, .sysID = AssignExporterID(), .sampler_count = numSamplers, .info = info};
+                .key = key, .sequence = UINT32_MAX, .in_use = 1, .sysID = sysID, .sampler_count = numSamplers, .info = info};
             tab->count++;
 
             *(e->info) = (exporter_info_record_v4_t){.type = ExporterInfoRecordV4Type,
@@ -836,8 +839,8 @@ static int removeTemplate(exporter_v9_t *exporter_v9, uint16_t id) {
                 free(table[idx].data);
                 table[idx].data = NULL;
             }
-            TemplateFieldsRelease(&exporter_v9->templateFields, table[idx].numFields);
-            table[idx].numFields = 0;
+            TemplateFieldsRelease(&exporter_v9->templateFields, table[idx].cost);
+            table[idx].cost = 0;
 
             // mark as deleted
             table[idx].id = DELETED_SLOT;
@@ -1013,7 +1016,8 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
         template_t *template = getTemplate(exporter_entry, id);
 
         // template field budget - an existing template with the same ID gets replaced
-        int budget = TemplateFieldsAvailable(exporter_v9->templateFields, template ? template->numFields : 0, count);
+        uint32_t cost = count + TEMPLATE_BASE_COST;
+        int budget = TemplateFieldsAvailable(exporter_v9->templateFields, template ? template->cost : 0, cost);
         if (budget != TEMPLATE_BUDGET_OK) {
             if (exporter_v9->droppedFields++ == 0) {
                 LogError("Process_v9: [%u] template field limit of %u reached for %s; discarding template %u and further new templates",
@@ -1033,8 +1037,8 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
             // clean existing template
             if (template->data) free(template->data);
             template->data = NULL;
-            TemplateFieldsRelease(&exporter_v9->templateFields, template->numFields);
-            template->numFields = 0;
+            TemplateFieldsRelease(&exporter_v9->templateFields, template->cost);
+            template->cost = 0;
             template->updated = time(NULL);
             dbg_printf("Update/refresh template ID: %u\n", id);
         } else {
@@ -1048,8 +1052,8 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
         }
         template->type = DATA_TEMPLATE;
         template->data = pipeline;
-        template->numFields = (uint16_t)count;  // count <= MAX_TEMPLATE_FIELDS
-        TemplateFieldsAdd(&exporter_v9->templateFields, count);
+        template->cost = (uint16_t)cost;  // count <= MAX_TEMPLATE_FIELDS
+        TemplateFieldsAdd(&exporter_v9->templateFields, cost);
         SetFlag(template->type, DATA_TEMPLATE);
 
         // update size left of this flowset
@@ -1064,6 +1068,22 @@ static inline void Process_v9_templates(exporter_entry_t *exporter_entry, const 
     }  // End of while size_left
 
 }  // End of Process_v9_templates
+
+// template field budget of an option template - returns 1 if the option template
+// with this id can be installed, 0 otherwise
+static int optionTemplateBudget(exporter_entry_t *exporter_entry, uint16_t id) {
+    exporter_v9_t *exporter_v9 = &(exporter_entry->v9);
+    const template_t *template = getTemplate(exporter_entry, id);
+    int budget = TemplateFieldsAvailable(exporter_v9->templateFields, template ? template->cost : 0, TEMPLATE_BASE_COST);
+    if (budget == TEMPLATE_BUDGET_OK) return 1;
+
+    if (exporter_v9->droppedFields++ == 0) {
+        LogError("Process_v9: [%u] template field limit of %u reached for %s; discarding option template %u and further new templates",
+                 exporter_entry->info->id, budget == TEMPLATE_BUDGET_EXPORTER ? MAX_TEMPLATE_FIELDS_PER_EXPORTER : MAX_TEMPLATE_FIELDS_TOTAL,
+                 budget == TEMPLATE_BUDGET_EXPORTER ? "exporter" : "all exporters", id);
+    }
+    return 0;
+}  // End of optionTemplateBudget
 
 static inline void Process_v9_option_templates(exporter_entry_t *exporter_entry, const uint8_t *option_template_flowset, FlowSource_t *fs) {
     uint32_t size_left = GET_FLOWSET_LENGTH(option_template_flowset) - 4;  // -4 for flowset header -> id and length
@@ -1266,14 +1286,14 @@ static inline void Process_v9_option_templates(exporter_entry_t *exporter_entry,
 
         dbg_printf("\n[%u] Option size: %" PRIu64 ", flags: %" PRIx64 "\n", exporter_entry->info->id, optionTemplate->optionSize,
                    optionTemplate->flags);
-        if (optionTemplate->flags) {
+        if (optionTemplate->flags && optionTemplateBudget(exporter_entry, tableID)) {
             template_t *template = getTemplate(exporter_entry, tableID);
             if (template) {
-                // clean existing template - an option template does not use the template field budget
+                // clean existing template
                 if (template->data) free(template->data);
                 template->data = NULL;
-                TemplateFieldsRelease(&exporter_entry->v9.templateFields, template->numFields);
-                template->numFields = 0;
+                TemplateFieldsRelease(&exporter_entry->v9.templateFields, template->cost);
+                template->cost = 0;
                 dbg_printf("Update/refresh option template ID: %u\n", tableID);
             } else {
                 template = newTemplate(&(exporter_entry->v9), tableID);
@@ -1287,6 +1307,8 @@ static inline void Process_v9_option_templates(exporter_entry_t *exporter_entry,
             ClearFlag(template->type, DATA_TEMPLATE);
             template->updated = time(NULL);
             template->data = optionTemplate;
+            template->cost = TEMPLATE_BASE_COST;
+            TemplateFieldsAdd(&exporter_entry->v9.templateFields, TEMPLATE_BASE_COST);
 
             if ((optionTemplate->flags & SAMPLERFLAGS) == SAMPLERFLAGS) {
                 dbg_printf("[%u] New Sampler information found\n", exporter_entry->info->id);

@@ -96,6 +96,8 @@ int AddFlowSourceConfig(collector_ctx_t *ctx);
 
 int PeriodicCycle(const collector_ctx_t *ctx, time_t t_start, int done);
 
+int SetMaxExporters(int64_t max);
+
 uint32_t AssignExporterID(void);
 
 void FlushExporter(FlowSource_t *fs);

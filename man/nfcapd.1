@@ -606,6 +606,23 @@ allowlist in the host or network firewall. The
 .Fl n
 source filter provides an additional application-level restriction, but does not
 replace firewall filtering.
+.Pp
+To limit the memory a sender can allocate,
+.Nm
+accepts at most
+.Sy max_exporters
+exporters (default 1024), and limits the number and size of the NetFlow v9 and
+IPFIX templates per exporter and of all exporters.
+Data of additional exporters and templates beyond these limits are dropped and
+a message is logged.
+A collector with more exporters can raise
+.Sy max_exporters
+in
+.Xr nfdump.conf 5
+or with
+.Fl x Ar max_exporters=N .
+Note, that each NetFlow v9 source ID or IPFIX observation domain of an exporter
+counts as a separate exporter.
 .Sh EXIT STATUS
 .Nm
 returns 0 on success and 255 if initialization failed.

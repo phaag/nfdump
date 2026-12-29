@@ -136,6 +136,13 @@ fmt.pflog = "%ts %pfact %pfrea  %pfdir on %pfifn %pfrule  %pr %sap -> %dap %pkt 
 # compiled default is 64; raise only for a known, sized exporter population.
 #dyn_max_sources = 64
 
+# Maximum number of exporters of the collector. Each exporter key counts:
+# IP address, version and NetFlow v9 source ID, IPFIX observation domain or
+# sFlow agent sub ID. Data of additional exporters is dropped. The limit
+# protects the collector from memory exhaustion by spoofed or crafted exporters.
+# The compiled default is 1024; the maximum is 65535.
+#max_exporters = 1024
+
 # define -o options
 # enable option expire, to run an expire cycle at each rotation - same as -e
 # opt.expire = 1
@@ -148,6 +155,13 @@ fmt.pflog = "%ts %pfact %pfrea  %pfdir on %pfifn %pfrule  %pr %sap -> %dap %pkt 
 # protects a public collector from spoofed-source resource exhaustion. The
 # compiled default is 64; raise only for a known, sized exporter population.
 #dyn_max_sources = 64
+
+# Maximum number of exporters of the collector. Each exporter key counts:
+# IP address, version and NetFlow v9 source ID, IPFIX observation domain or
+# sFlow agent sub ID. Data of additional exporters is dropped. The limit
+# protects the collector from memory exhaustion by spoofed or crafted exporters.
+# The compiled default is 1024; the maximum is 65535.
+#max_exporters = 1024
 
 # define -o options
 # enable option tun, if you want to decode tunneling protocols gre and 6in4

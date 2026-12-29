@@ -105,6 +105,7 @@ static option_t nfcapdOption[] = {
     {.type = CONF_BOOL, .key = "opt.expire", .valBool = false},
     {.type = CONF_BOOL, .key = "xxhash", .valBool = false},
     {.type = CONF_UINT64, .key = "dyn_max_sources", .valUint64 = DEFAULT_DYN_MAX_SOURCES},
+    {.type = CONF_UINT64, .key = "max_exporters", .valUint64 = DEFAULT_MAX_EXPORTERS},
     {.key = NULL},
 };
 
@@ -891,6 +892,7 @@ int main(int argc, char **argv) {
         exit(EXIT_FAILURE);
     }
     collector_ctx.dynMaxSources = (uint32_t)dynMaxSources;
+    if (!SetMaxExporters(ConfGetValue("max_exporters"))) exit(EXIT_FAILURE);
 
     if (scanOptions(nfcapdOption, options) == 0) {
         exit(EXIT_FAILURE);

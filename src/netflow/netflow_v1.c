@@ -142,6 +142,9 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, netflow_v1_header_
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            uint32_t sysID = AssignExporterID();
+            if (sysID == 0) return NULL;
             // create new exporter
             void *info = calloc(1, sizeof(exporter_info_record_v4_t));
             if (info == NULL) {
@@ -149,7 +152,7 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, netflow_v1_header_
                 return NULL;
             }
 
-            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = AssignExporterID(), .in_use = 1, .info = info};
+            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = sysID, .in_use = 1, .info = info};
             *(e->info) = (exporter_info_record_v4_t){
                 .type = ExporterInfoRecordV4Type,
                 .size = sizeof(exporter_info_record_v4_t),
@@ -201,7 +204,7 @@ void Process_v1(void *in_buff, ssize_t in_buff_cnt, FlowSource_t *fs) {
 
     exporter_entry_t *exporter = getExporter(fs, v1_header);
     if (!exporter) {
-        LogError("Process_v1: NULL Exporter: Abort v1 record processing");
+        LogVerbose("Process_v1: NULL Exporter: Abort v1 record processing");
         return;
     }
     if (fs->isNffileBackend) exporter->packets++;

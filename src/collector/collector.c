@@ -71,6 +71,9 @@ typedef struct finaliseArgs_s {
 /* local variables */
 
 static uint32_t exporter_sysid = 0;
+// collector wide limit of exporters - exporters are never freed at runtime,
+// therefore exporter_sysid counts the exporters of the collector
+static uint32_t maxExporters = DEFAULT_MAX_EXPORTERS;
 
 /* local prototypes */
 
@@ -340,9 +343,25 @@ static uint32_t ParseIPlist(const char *ipListStr, struct ipList_s *ipList) {
 }  // End of ParseIPlist
 
 /* local functions */
+int SetMaxExporters(int64_t max) {
+    if (max < 1 || max > MAX_EXPORTERS_LIMIT) {
+        LogError("max_exporters must be in range [1,%u]", MAX_EXPORTERS_LIMIT);
+        return 0;
+    }
+    maxExporters = (uint32_t)max;
+    return 1;
+}  // End of SetMaxExporters
+
+// returns the sysID for a new exporter or 0, if the exporter limit is reached.
+// The data of a rejected exporter is dropped
 uint32_t AssignExporterID(void) {
-    if (exporter_sysid >= 0xFFFF) {
-        LogError("Too many exporters (id > 65535). Flow records collected but without reference to exporter");
+    if (exporter_sysid >= maxExporters) {
+        static uint32_t warned = 0;
+        if (warned < MAX_EXPORTER_WARNINGS) {
+            warned++;
+            LogError("Exporter limit of %u reached; data of additional exporters is dropped", maxExporters);
+            LogError("Increase the limit with -x max_exporters=N or in nfdump.conf and restart the collector");
+        }
         return 0;
     }
 
@@ -553,11 +572,12 @@ void CleanupCollector(collector_ctx_t *ctx) {
 }  // End of CleanupCollector
 
 /*
- * Template field budget for v9/ipfix data templates.
- * The memory of a data template grows with its number of fields. Limit the sum of
- * fields of all data templates of an exporter and of all exporters, to protect the
- * collector against memory exhaustion by a malicious sender. Templates are processed
- * by the single packet processing thread - no locking required.
+ * Template field budget for v9/ipfix data and option templates.
+ * The memory of a data template grows with its number of fields, plus a fixed cost of
+ * TEMPLATE_BASE_COST fields per template. Limit the sum of the template costs of an
+ * exporter and of all exporters, to protect the collector against memory exhaustion by
+ * a malicious sender. Templates are processed by the single packet processing thread -
+ * no locking required.
  */
 static uint32_t templateFieldsTotal = 0;
 

@@ -153,9 +153,12 @@ typedef struct exporter_v9_s {
 // Maximum number of active NetFlow v9/IPFIX templates per exporter. The
 // backing hash table may use twice this number of slots to keep lookups fast.
 #define MAX_TEMPLATES_PER_EXPORTER 1024u
-// template field budget - v9, ipfix data templates. The memory of a data template
-// grows with its number of fields ( ~22 bytes per field ). Limit the sum of fields of
-// all data templates per exporter and of all exporters of the collector.
+// template field budget - v9, ipfix data and option templates. The memory of a data
+// template grows with its number of fields ( ~22 bytes per field ). In addition, each
+// template has a fixed cost (table slot, pipeline header, implicit instructions or an
+// option template), which is charged as TEMPLATE_BASE_COST fields. Limit the sum of
+// the template costs per exporter and of all exporters of the collector.
+#define TEMPLATE_BASE_COST 16u
 #define MAX_TEMPLATE_FIELDS_PER_EXPORTER 65536u
 #define MAX_TEMPLATE_FIELDS_TOTAL (8u * 1024u * 1024u)
 #define EMPTY_SLOT 0
@@ -245,13 +248,23 @@ typedef struct exporter_entry_s {
 
 static const uint32_t exS = sizeof(exporter_entry_t);
 
+// collector wide limit of exporters - max_exporters in nfdump.conf. Each exporter key
+// (IP, version, v9 source ID, IPFIX observation domain, sFlow agent sub ID) counts.
+// Limits the memory a sender can allocate with exporter, template and sampler data.
+#define DEFAULT_MAX_EXPORTERS 1024u
+// exporter sysIDs are 16 bit
+#define MAX_EXPORTERS_LIMIT 65535u
+// number of times the exporter limit messages are logged
+#define MAX_EXPORTER_WARNINGS 50u
+
 // exporter table
 typedef struct exporter_table_s {
     exporter_entry_t *entries;  // array of exporters
     // initial number of exporters
 #define NUMEXPORTERS 16
-    // hard cap reached - refuse to grow further. Prevent a memory-exhaustion DoS vector
-#define MAX_EXPORTERS_CAPACITY 4096u
+    // hard cap of the table - the number of exporters is limited collector wide by
+    // max_exporters, this cap holds MAX_EXPORTERS_LIMIT exporters at load factor 0.75
+#define MAX_EXPORTERS_CAPACITY 131072u
     uint32_t capacity;  // always power of two, e.g. 128
     uint32_t count;     // max in use
 } exporter_table_t;

@@ -169,6 +169,9 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, transfer_record_he
         exporter_entry_t *e = &tab->entries[i];
         // key does not exists - create new exporter
         if (!e->in_use) {
+            // exporter limit reached - drop data of this exporter
+            uint32_t sysID = AssignExporterID();
+            if (sysID == 0) return NULL;
             // create new exporter
             void *info = calloc(1, sizeof(exporter_info_record_v4_t));
             if (info == NULL) {
@@ -177,7 +180,7 @@ static inline exporter_entry_t *getExporter(FlowSource_t *fs, transfer_record_he
             }
 
             // create new exporter
-            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = AssignExporterID(), .in_use = 1, .info = info};
+            *e = (exporter_entry_t){.key = key, .sequence = UINT32_MAX, .sysID = sysID, .in_use = 1, .info = info};
             tab->count++;
 
             *(e->info) = (exporter_info_record_v4_t){
@@ -329,7 +332,7 @@ void Process_nfd(void *in_buff, ssize_t in_buff_cnt, FlowSource_t *fs) {
 
     exporter_entry_t *exporter = getExporter(fs, transfer_record_header);
     if (!exporter) {
-        LogError("Process_nfd: NULL Exporter: Skip pcapd record processing");
+        LogVerbose("Process_nfd: NULL Exporter: Skip pcapd record processing");
         return;
     }
     if (fs->isNffileBackend) exporter->packets++;

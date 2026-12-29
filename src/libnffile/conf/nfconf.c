@@ -359,6 +359,7 @@ static const confTag_t confTags[] = {
     {"tordb.path", CONF_STRING},
     {"tordb.flatpath", CONF_STRING},
     {"dyn_max_sources", CONF_UINT64},
+    {"max_exporters", CONF_UINT64},
     {"opt.tun", CONF_BOOL},
     {"opt.expire", CONF_BOOL},
     {"opt.fat", CONF_BOOL},

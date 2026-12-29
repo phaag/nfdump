@@ -131,6 +131,89 @@ else
     fi
 fi
 
+# Template field budget: each data and option template is charged a fixed cost in
+# addition to its fields. Both exporters exceed the budget of 65536 per exporter only
+# with the fixed cost and with option templates charged.
+TB_PORT=$(( 49300 + ($$ + 4) % 16000 ))
+TB_DIR="$WORKDIR/collect-budget"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_template_budget: python3 not available"
+else
+    mkdir -p "$TB_DIR"
+    "$NFCAPD_BIN" -p "$TB_PORT" -4 -w "$TB_DIR" -P "$WORKDIR/budget.pid" >"$WORKDIR/budget.log" 2>&1 &
+    TB_PID=$!
+    if ! wait_start "$WORKDIR/budget.pid"; then
+        kill -TERM "$TB_PID" 2>/dev/null
+        wait "$TB_PID" 2>/dev/null
+        skip "collect_template_budget: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$TB_PORT" budget >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$TB_PID" 2>/dev/null
+        wait "$TB_PID"
+        if grep -q '\[81\] template field limit .* discarding template' "$WORKDIR/budget.log" \
+           && grep -q '\[82\] template field limit .* discarding option template' "$WORKDIR/budget.log"; then
+            pass "collect_template_budget"
+        else
+            fail "collect_template_budget"
+        fi
+    fi
+fi
+
+# Exporter limit: with max_exporters = 2 the data of a third exporter is dropped.
+EL_PORT=$(( 49300 + ($$ + 5) % 16000 ))
+EL_DIR="$WORKDIR/collect-exporters"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_exporter_limit: python3 not available"
+else
+    mkdir -p "$EL_DIR"
+    "$NFCAPD_BIN" -p "$EL_PORT" -4 -w "$EL_DIR" -P "$WORKDIR/exporters.pid" -x max_exporters=2 >"$WORKDIR/exporters.log" 2>&1 &
+    EL_PID=$!
+    if ! wait_start "$WORKDIR/exporters.pid"; then
+        kill -TERM "$EL_PID" 2>/dev/null
+        wait "$EL_PID" 2>/dev/null
+        skip "collect_exporter_limit: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$EL_PORT" exporters >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$EL_PID" 2>/dev/null
+        wait "$EL_PID"
+        EL_FLOWS=$(nfdump -R "$EL_DIR" -o json 2>/dev/null | grep -c '"proto" : 17,')
+        if [ "$EL_FLOWS" -eq 2 ] && grep -q 'Exporter limit of 2 reached' "$WORKDIR/exporters.log"; then
+            pass "collect_exporter_limit"
+        else
+            fail "collect_exporter_limit"
+        fi
+    fi
+fi
+
+# IPFIX withdrawal of all templates frees the template table; a new template must work.
+WD_PORT=$(( 49300 + ($$ + 6) % 16000 ))
+WD_DIR="$WORKDIR/collect-withdraw"
+if ! command -v python3 >/dev/null 2>&1; then
+    skip "collect_ipfix_withdraw: python3 not available"
+else
+    mkdir -p "$WD_DIR"
+    "$NFCAPD_BIN" -p "$WD_PORT" -4 -w "$WD_DIR" -P "$WORKDIR/withdraw.pid" >"$WORKDIR/withdraw.log" 2>&1 &
+    WD_PID=$!
+    if ! wait_start "$WORKDIR/withdraw.pid"; then
+        kill -TERM "$WD_PID" 2>/dev/null
+        wait "$WD_PID" 2>/dev/null
+        skip "collect_ipfix_withdraw: local UDP listener unavailable"
+    else
+        python3 "$SCRIPT_DIR/ipfixgen.py" "$WD_PORT" withdraw >/dev/null 2>&1
+        sleep 1
+        kill -TERM "$WD_PID" 2>/dev/null
+        wait "$WD_PID"
+        WD_FLOWS=$(nfdump -R "$WD_DIR" -o json 2>/dev/null | grep -c '"proto" : 6,')
+        if [ "$WD_FLOWS" -eq 2 ] && grep -q 'Withdraw all templates' "$WORKDIR/withdraw.log"; then
+            pass "collect_ipfix_withdraw"
+        else
+            fail "collect_ipfix_withdraw"
+        fi
+    fi
+fi
+
 if [ ! -x "$NFREPLAY_BIN" ]; then
     skip "live_collect: nfreplay not available"
     skip "live_collect_ident: nfreplay not available"

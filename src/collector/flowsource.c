@@ -384,14 +384,12 @@ void expand_exporter_table(FlowSource_t *fs) {
     exporter_entry_t *old_entries = tab->entries;
 
     if (old_cap >= MAX_EXPORTERS_CAPACITY) {
-        // hard cap reached - refuse to grow further. Prevent a memory-exhaustion DoS vector
-        static int warned = 0;
-        if (!warned) {
-            warned = 1;
-            LogError(
-                "expand_exporter_table: exporter table capacity limit of %u reached for this flow source; additional distinct exporters will be "
-                "dropped (raise MAX_EXPORTERS_CAPACITY and rebuild to override)",
-                MAX_EXPORTERS_CAPACITY);
+        // hard cap reached - refuse to grow further. Not reached with max_exporters <= MAX_EXPORTERS_LIMIT
+        static uint32_t warned = 0;
+        if (warned < MAX_EXPORTER_WARNINGS) {
+            warned++;
+            LogError("Exporter table capacity limit of %u slots reached; data of additional exporters may be dropped", MAX_EXPORTERS_CAPACITY);
+            LogError("Set the number of exporters with -x max_exporters=N or in nfdump.conf and restart the collector");
         }
         return;
     }
