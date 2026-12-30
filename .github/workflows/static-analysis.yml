@@ -3,14 +3,10 @@ name: Static Analysis
 on:
     push:
         branches:
-            - master
-            - devel_1.8.x
             - 1.7.x
 
     pull_request:
         branches:
-            - master
-            - devel_1.8.x
             - 1.7.x
 
     workflow_dispatch:
