@@ -1,0 +1,13 @@
+# cppcheck suppressions: tool limitations and vendored code only.
+# Code specific false positives are suppressed inline (--inline-suppr).
+
+# GCC labels-as-values (&&label) in the computed-goto dispatch tables
+assignBoolToPointer:src/libnffile/nfxV4.c
+assignBoolToPointer:src/libnfquery/filter/filter.c
+
+# vendored LZO: cppcheck does not know the compiler's built-in type sizes
+preprocessorErrorDirective:src/libnffile/compress/lzodefs.h
+
+# vendored xxHash: XXH_xorshift64() is only called with constant shifts 0..63
+shiftNegative:src/libnffile/nffileV3/xxhash.h
+shiftTooManyBits:src/libnffile/nffileV3/xxhash.h
