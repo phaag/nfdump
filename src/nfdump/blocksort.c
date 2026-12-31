@@ -143,6 +143,27 @@ static void partition(SortElement_t *left0, SortElement_t *right0, SortElement_t
     }
 }
 
+// start a detached thread to sort [left, right]. Completion is tracked by n_threads,
+// which the caller has already incremented. Returns 0 if no thread could be started
+static int start_sort_thread(SortElement_t *left, SortElement_t *right) {
+    SortElement_t **param = (SortElement_t **)malloc(2 * sizeof(SortElement_t *));
+    if (!param) abort();
+    param[0] = left;
+    param[1] = right;
+
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_t thread;
+    int err = pthread_create(&thread, &attr, sort_thr, param);
+    pthread_attr_destroy(&attr);
+    if (err != 0) {
+        free(param);
+        return 0;
+    }
+    return 1;
+}  // End of start_sort_thread
+
 static void *sort_thr(void *arg) {
     SortElement_t **par = (SortElement_t **)arg;
     qusort(par[0], par[1]);
@@ -170,17 +191,23 @@ static void qusort(SortElement_t *left, SortElement_t *right) {
         SortElement_t *l, *r;
         partition(left, right, &l, &r, &left, &right);
 
-        if (right - left > 100000 && n_threads < max_threads) {
+        int spawn = 0;
+        if (right - left > 100000) {
             // start a new thread - max_threads is a soft limit
-            pthread_t thread;
-            SortElement_t **param = (SortElement_t **)malloc(2 * sizeof(SortElement_t *));
-            if (!param) abort();
-            param[0] = left;
-            param[1] = right;
             pthread_mutex_lock(&mutex);
-            n_threads++;
+            if (n_threads < max_threads) {
+                n_threads++;
+                spawn = 1;
+            }
             pthread_mutex_unlock(&mutex);
-            pthread_create(&thread, NULL, sort_thr, param);
+            if (spawn && !start_sort_thread(left, right)) {
+                pthread_mutex_lock(&mutex);
+                n_threads--;
+                pthread_mutex_unlock(&mutex);
+                spawn = 0;
+            }
+        }
+        if (spawn) {
             left = l;
             right = r;
         } else {
@@ -205,15 +232,19 @@ void blocksort(SortElement_t *data, int len) {
     else
         max_threads = 8;
 
-    pthread_t thread;
-    SortElement_t **param = (SortElement_t **)malloc(2 * sizeof(SortElement_t *));
-    if (!param) abort();
-    param[0] = data;
-    param[1] = data + len - 1;
-    pthread_create(&thread, NULL, sort_thr, param);
-
     pthread_mutex_lock(&mutex);
     n_threads++;
+    pthread_mutex_unlock(&mutex);
+    if (!start_sort_thread(data, data + len - 1)) {
+        // no thread - sort in this thread; wait below for any sub threads
+        pthread_mutex_lock(&mutex);
+        n_threads--;
+        pthread_mutex_unlock(&mutex);
+        qusort(data, data + len - 1);
+    }
+
+    // wait for all detached sort threads to finish
+    pthread_mutex_lock(&mutex);
     while (n_threads > 0) pthread_cond_wait(&cond, &mutex);
     pthread_mutex_unlock(&mutex);
 

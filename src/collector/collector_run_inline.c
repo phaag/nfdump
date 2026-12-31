@@ -151,13 +151,15 @@ static inline int poll_for_packet(const int *socks, int nsocks, time_t next_rota
     nfds++;
 
     for (;;) {
-        // check done while signals are blocked — no race with the handler
-        if (done) return -2;
-
         // recalculate remaining time on every iteration (handles EINTR drift)
         time_t remaining = next_rotate - time(NULL);
         if (remaining < 0) remaining = 0;
         struct timespec ts = {.tv_sec = remaining, .tv_nsec = 0};
+
+        // check done while signals are blocked — no race with the handler.
+        // Checked after time(): ThreadSanitizer runs deferred signal handlers
+        // in intercepted calls such as time(), not in pselect()
+        if (done) return -2;
 
         fd_set rfd;
         FD_ZERO(&rfd);
